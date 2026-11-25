@@ -76,17 +76,18 @@ BASE = [
     ("KIVI-2", "kivi:bits=2,group=32,residual=128"),
 ]
 LR = "sinks=4"
+# centered PCA, joint K/V rank allocation, 4 sinks + 16 most attended tokens exact
+BEST = "pc=1,sinks=4,exact=16,alloc=joint"
 
 
 def main_table():
     """Mean KL (top1) per model, every family at its main operating points."""
     rows = load("kl", 64)
     methods = BASE + [
-        ("low rank 50%, joint alloc", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint"),
-        ("low rank 50%, joint alloc, centered PCA", f"lowrank:kr=0.5,vr=0.5,pc=1,{LR},alloc=joint"),
-        ("low rank 50% joint + 4 bit (Hadamard)", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,bits=4,had=1"),
-        ("low rank 50% joint centered + 4 bit", f"lowrank:kr=0.5,vr=0.5,pc=1,{LR},alloc=joint,bits=4"),
-        ("low rank 25%, uniform", f"lowrank:kr=0.25,vr=0.25,{LR}"),
+        ("low rank 50%, uniform, plain PCA", f"lowrank:kr=0.5,vr=0.5,{LR}"),
+        ("low rank 50%, best recipe", f"lowrank:kr=0.5,vr=0.5,{BEST}"),
+        ("low rank 50%, best recipe + 4 bit", f"lowrank:kr=0.5,vr=0.5,{BEST},bits=4"),
+        ("low rank 25%, best recipe", f"lowrank:kr=0.25,vr=0.25,{BEST}"),
         ("StreamingLLM 25%", "streaming:budget=B25,sinks=4"),
         ("SnapKV 25%", "snapkv:budget=B25,window=32"),
         ("PyramidKV 25%", "pyramid:budget=B25,beta=20"),
@@ -267,8 +268,76 @@ def decode_c(cont=256):
         compact(ms, rows)
 
 
+def lowrank_c():
+    rows = load("kl", 64)
+    U, C = "sinks=4", "pc=1,sinks=4"
+    UE, CE = "sinks=4,exact=16", "pc=1,sinks=4,exact=16"
+    groups = [
+        ("Sinks and RoPE (50% K and V, uniform rank, plain PCA)", [
+            ("no exact sinks", "lowrank:kr=0.5,vr=0.5"),
+            ("4 exact sinks", f"lowrank:kr=0.5,vr=0.5,{U}"),
+            ("4 exact sinks, post-RoPE PCA", f"lowrank:kr=0.5,vr=0.5,{U},rope=post"),
+        ]),
+        ("Keys vs values (plain PCA, 4 sinks)", [
+            ("K 50%, V full (mem 0.75)", f"lowrank:kr=0.5,vr=1,{U}"),
+            ("K full, V 50% (mem 0.75)", f"lowrank:kr=1,vr=0.5,{U}"),
+            ("K 25%, V full (mem 0.63)", f"lowrank:kr=0.25,vr=1,{U}"),
+            ("K full, V 25% (mem 0.63)", f"lowrank:kr=1,vr=0.25,{U}"),
+        ]),
+        ("Rank allocation and centering (50%, 4 sinks)", [
+            ("uniform, plain", f"lowrank:kr=0.5,vr=0.5,{U}"),
+            ("energy (K, V separate), plain", f"lowrank:kr=0.5,vr=0.5,{U},alloc=energy"),
+            ("joint, plain", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint"),
+            ("uniform, centered", f"lowrank:kr=0.5,vr=0.5,{C}"),
+            ("joint, centered", f"lowrank:kr=0.5,vr=0.5,{C},alloc=joint"),
+            ("joint, plain, per head (group=1)", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint,group=1"),
+            ("joint, plain, post-RoPE", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint,rope=post"),
+        ]),
+        ("Plus the 16 most attended tokens exact", [
+            ("uniform, plain", f"lowrank:kr=0.5,vr=0.5,{UE}"),
+            ("uniform, centered", f"lowrank:kr=0.5,vr=0.5,{CE}"),
+            ("joint, plain", f"lowrank:kr=0.5,vr=0.5,{UE},alloc=joint"),
+            ("joint, centered", f"lowrank:kr=0.5,vr=0.5,{CE},alloc=joint"),
+        ]),
+        ("4 bit latents (50% rank, joint)", [
+            ("plain, no rotation", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint,bits=4"),
+            ("plain, Hadamard", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint,bits=4,had=1"),
+            ("centered", f"lowrank:kr=0.5,vr=0.5,{C},alloc=joint,bits=4"),
+            ("plain, Hadamard, 16 exact", f"lowrank:kr=0.5,vr=0.5,{UE},alloc=joint,bits=4,had=1"),
+            ("centered, 16 exact", f"lowrank:kr=0.5,vr=0.5,{CE},alloc=joint,bits=4"),
+        ]),
+        ("25% rank", [
+            ("uniform, plain", f"lowrank:kr=0.25,vr=0.25,{U}"),
+            ("joint, plain", f"lowrank:kr=0.25,vr=0.25,{U},alloc=joint"),
+            ("joint, centered", f"lowrank:kr=0.25,vr=0.25,{C},alloc=joint"),
+            ("uniform, plain, 16 exact", f"lowrank:kr=0.25,vr=0.25,{UE}"),
+            ("joint, centered, 16 exact", f"lowrank:kr=0.25,vr=0.25,{CE},alloc=joint"),
+            ("joint, centered + 4 bit", f"lowrank:kr=0.25,vr=0.25,{C},alloc=joint,bits=4"),
+        ]),
+    ]
+    for title, ms in groups:
+        print(f"\n{title}\n")
+        compact(ms, rows)
+
+
+def tails():
+    rows = load("kl", 64)
+    ms = [
+        ("KIVI-4", "kivi:bits=4,group=32,residual=128"),
+        ("KIVI-2", "kivi:bits=2,group=32,residual=128"),
+        ("low rank 50%, best recipe", f"lowrank:kr=0.5,vr=0.5,{BEST}"),
+        ("low rank 50%, best recipe + 4 bit", f"lowrank:kr=0.5,vr=0.5,{BEST},bits=4"),
+        ("H2O 25%", "h2o:budget=B25"),
+        ("H2O + merge 25%", "merge:budget=B25,mode=bias,thr=0.8"),
+        ("SnapKV 25%", "snapkv:budget=B25,window=32"),
+    ]
+    for key in ("kl_p99", "kl_max"):
+        print(f"\n{key}\n")
+        compact(ms, rows, key)
+
+
 if __name__ == "__main__":
-    if sys.argv[1] in ("pyramid_c", "merge_c", "decode_c"):
+    if sys.argv[1] in ("pyramid_c", "merge_c", "decode_c", "lowrank_c", "tails"):
         globals()[sys.argv[1]]()
     elif sys.argv[1] == "decode_long_c":
         decode_c(1024)
