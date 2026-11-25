@@ -1,0 +1,188 @@
+"""Tables for docs/findings/methods.md (low rank, PyramidKV, merging, decode
+time eviction), from results/*.json. Only 64 sample kl runs are used; for
+each (model, context, method) the newest file wins.
+
+    python scripts/tables_methods.py main|lowrank|pyramid|merge|decode
+"""
+
+import glob
+import json
+import sys
+from pathlib import Path
+
+R = Path(__file__).resolve().parents[1] / "results"
+MODELS = ["Qwen2.5-7B", "Qwen3-8B", "Mistral-7B-v0.3"]
+CTXS = [2048, 8192]
+
+
+def load(prefix, min_samples):
+    rows = {}
+    for f in sorted(glob.glob(str(R / f"{prefix}_*.json"))):
+        d = json.load(open(f))
+        m = d["meta"]
+        if m["samples"] < min_samples or m["dataset"] != "pg19":
+            continue
+        for r in d["results"]:
+            rows[(m["model"].split("/")[-1], m["context"], r["method"])] = (r, m)
+    return rows
+
+
+def sub(spec, ctx):
+    b25, b12 = ctx // 4, ctx // 8
+    return spec.replace("B25", str(b25)).replace("B12", str(b12)).replace("E25", str(b25 - 128)).replace("E12", str(b12 - 128))
+
+
+def fmt(x):
+    if x == 0:
+        return "0"
+    if abs(x) >= 1:
+        return f"{x:.2f}"
+    if abs(x) >= 0.01:
+        return f"{x:.3f}"
+    return f"{x:.4f}"
+
+
+def detail(methods, rows, models=MODELS, ctxs=CTXS, mem_key="kv_bytes_ratio", extra=None):
+    """One table per (model, ctx): mem, KL mean / p99 / max, top1."""
+    for model in models:
+        for ctx in ctxs:
+            if not any((model, ctx, sub(s, ctx)) in rows for _, s in methods):
+                continue
+            print(f"\n{model}, {ctx} context\n")
+            head = "| method | mem | KL mean | p99 | max | top1 |"
+            if extra:
+                head += f" {extra[0]} |"
+            print(head)
+            print("|---|---|---|---|---|---|" + ("---|" if extra else ""))
+            for label, spec in methods:
+                hit = rows.get((model, ctx, sub(spec, ctx)))
+                if not hit:
+                    continue
+                r = hit[0]
+                line = (f"| {label} | {r[mem_key]:.3f} | {fmt(r['kl_mean'])} | {fmt(r['kl_p99'])} | "
+                        f"{fmt(r['kl_max'])} | {r['top1_agree']:.3f} |")
+                if extra:
+                    line += f" {extra[1](r)} |"
+                print(line)
+
+
+BASE = [
+    ("KIVI-4", "kivi:bits=4,group=32,residual=128"),
+    ("int4 centered", "quant:bits=4,group=32,center=1"),
+    ("KIVI-2", "kivi:bits=2,group=32,residual=128"),
+]
+LR = "pc=1,sinks=4"
+
+
+def main_table():
+    """Mean KL (top1) per model, every family at its main operating points."""
+    rows = load("kl", 64)
+    methods = BASE + [
+        ("low rank 50%, joint alloc", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint"),
+        ("low rank 50% joint + 4 bit", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,bits=4"),
+        ("low rank 25%, joint alloc", f"lowrank:kr=0.25,vr=0.25,{LR},alloc=joint"),
+        ("low rank 25% joint + 4 bit", f"lowrank:kr=0.25,vr=0.25,{LR},alloc=joint,bits=4"),
+        ("StreamingLLM 25%", "streaming:budget=B25,sinks=4"),
+        ("SnapKV 25%", "snapkv:budget=B25,window=32"),
+        ("PyramidKV 25%", "pyramid:budget=B25,beta=20"),
+        ("H2O 25%", "h2o:budget=B25"),
+        ("H2O + merge 25%", "merge:budget=B25,mode=bias,thr=0.8"),
+        ("StreamingLLM 12.5%", "streaming:budget=B12,sinks=4"),
+        ("SnapKV 12.5%", "snapkv:budget=B12,window=32"),
+        ("PyramidKV 12.5%", "pyramid:budget=B12,beta=20"),
+        ("H2O 12.5%", "h2o:budget=B12"),
+        ("H2O + merge 12.5%", "merge:budget=B12,mode=bias,thr=0.8"),
+    ]
+    for ctx in CTXS:
+        print(f"\nMean KL (top-1 agreement), {ctx} context. mem = KV bytes / full bf16 cache (low rank includes one copy of the basis; latent only in brackets)\n")
+        print("| method | mem | " + " | ".join(MODELS) + " |")
+        print("|---|---|" + "---|" * len(MODELS))
+        for label, spec in methods:
+            s = sub(spec, ctx)
+            cells, mem = [], ""
+            for model in MODELS:
+                hit = rows.get((model, ctx, s))
+                if not hit:
+                    cells.append("-")
+                    continue
+                r = hit[0]
+                if not mem:
+                    mem = f"{r['kv_bytes_ratio']:.2f}"
+                    if "kv_bytes_ratio_nobasis" in r:
+                        mem += f" ({r['kv_bytes_ratio_nobasis']:.2f})"
+                cells.append(f"{fmt(r['kl_mean'])} ({r['top1_agree']:.2f})")
+            print(f"| {label} | {mem} | " + " | ".join(cells) + " |")
+
+
+def lowrank():
+    rows = load("kl", 64)
+    methods = [
+        ("50%, uniform, no sinks", "lowrank:kr=0.5,vr=0.5"),
+        ("50%, uniform", "lowrank:kr=0.5,vr=0.5,sinks=4"),
+        ("50%, uniform, post-RoPE", "lowrank:kr=0.5,vr=0.5,rope=post,sinks=4"),
+        ("50%, uniform, centered", f"lowrank:kr=0.5,vr=0.5,{LR}"),
+        ("50%, energy alloc (K, V separate)", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=energy"),
+        ("50%, joint alloc", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint"),
+        ("50%, joint alloc, post-RoPE", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,rope=post"),
+        ("50%, joint alloc, per head (group=1)", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,group=1"),
+        ("K 50%, V full", f"lowrank:kr=0.5,vr=1,{LR}"),
+        ("K full, V 50%", f"lowrank:kr=1,vr=0.5,{LR}"),
+        ("K 25%, V full", f"lowrank:kr=0.25,vr=1,{LR}"),
+        ("K full, V 25%", f"lowrank:kr=1,vr=0.25,{LR}"),
+        ("25%, uniform", f"lowrank:kr=0.25,vr=0.25,{LR}"),
+        ("25%, joint alloc", f"lowrank:kr=0.25,vr=0.25,{LR},alloc=joint"),
+        ("50% joint + 4 bit latent", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,bits=4"),
+        ("50% joint + 4 bit latent, Hadamard", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,bits=4,had=1"),
+        ("25% joint + 4 bit latent", f"lowrank:kr=0.25,vr=0.25,{LR},alloc=joint,bits=4"),
+    ] + BASE
+    detail(methods, rows, extra=("mem w/o basis", lambda r: f"{r['kv_bytes_ratio_nobasis']:.3f}" if "kv_bytes_ratio_nobasis" in r else ""))
+
+
+def pyramid():
+    rows = load("kl", 64)
+    methods = []
+    for p, b in (("25%", "B25"), ("12.5%", "B12")):
+        methods += [
+            (f"SnapKV {p}", f"snapkv:budget={b},window=32"),
+            (f"PyramidKV {p}, beta=1 (must equal SnapKV)", f"pyramid:budget={b},beta=1"),
+            (f"PyramidKV {p}, beta=2", f"pyramid:budget={b},beta=2"),
+            (f"PyramidKV {p}, beta=20", f"pyramid:budget={b},beta=20"),
+            (f"H2O {p}", f"h2o:budget={b}"),
+            (f"Pyramid + H2O select {p}, beta=2", f"pyramid:budget={b},select=h2o,beta=2"),
+            (f"Pyramid + H2O select {p}, beta=20", f"pyramid:budget={b},select=h2o,beta=20"),
+        ]
+    detail(methods, rows)
+
+
+def merge():
+    rows = load("kl", 64)
+    methods = []
+    for p, b in (("25%", "B25"), ("12.5%", "B12")):
+        methods += [
+            (f"H2O {p} (drop)", f"h2o:budget={b}"),
+            (f"merge avg, thr 0 {p}", f"merge:budget={b},mode=avg,thr=0"),
+            (f"merge avg, thr 0.8 {p}", f"merge:budget={b},mode=avg,thr=0.8"),
+            (f"merge bias, thr 0.8 {p}", f"merge:budget={b},mode=bias,thr=0.8"),
+        ]
+    detail(methods, rows, extra=("merged", lambda r: f"{r.get('merged_frac', 0):.2f}"))
+
+
+def decode():
+    rows = load("decode", 16)
+    methods = []
+    for p, b, e in (("25%", "B25", "E25"), ("12.5%", "B12", "E12")):
+        for name, spec in (("H2O", "h2o:budget={}"), ("SnapKV", "snapkv:budget={},window=32"),
+                           ("StreamingLLM", "streaming:budget={},sinks=4")):
+            methods += [
+                (f"{name} {p}, prefill only", spec.format(b)),
+                (f"{name} {p}, prefill only, equal mean mem", spec.format(e)),
+                (f"{name} {p}, decode time", spec.format(b) + ",decode=1"),
+            ]
+    detail(methods, rows, extra=("kept start -> peak", lambda r: f"{r['kept_start']:.0f} -> {r['kept_peak']:.0f}"))
+    for (model, ctx, spec), (r, m) in sorted(rows.items()):
+        if spec == "full":
+            print(f"\n{model} {ctx}: step vs batched baseline KL mean {m['step_vs_batch_kl_mean']:.1e}, max {m['step_vs_batch_kl_max']:.1e}, {m['samples']} samples")
+
+
+if __name__ == "__main__":
+    {"main": main_table, "lowrank": lowrank, "pyramid": pyramid, "merge": merge, "decode": decode}[sys.argv[1]]()
