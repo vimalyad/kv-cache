@@ -8,7 +8,7 @@ Setup for everything below unless noted: base models in bf16 (Qwen2.5-7B,
 Qwen3-8B, Mistral-7B-v0.3), PG-19 test books, 64 samples x 256 scored
 continuation tokens, contexts 2048 and 8192, one H100. Same samples as the
 earlier journal runs, so the baseline rows (KIVI, int4 centered, H2O, SnapKV,
-StreamingLLM) match the journal numbers. Tables are generated with
+StreamingLLM) match the journal numbers. The tables come from
 `python scripts/tables_methods.py <name>`, with main, tails, lowrank_c,
 pyramid_c, merge_c, decode_c, decode_long_c for the compact tables here and
 lowrank, pyramid, merge, decode for the full per model ones with p99 / max /
