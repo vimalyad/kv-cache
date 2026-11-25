@@ -60,7 +60,7 @@ def cell(model, row, metric="kl_mean"):
     """'mean [lo, hi]' when the row has per sample data, else the point value."""
     ci = row_cis(row, clusters=clusters(model, row), n_boot=4000)
     if ci is None:
-        v = row["kl_mean"] if metric == "kl_mean" else row["top1_agree"]
+        v = {"kl_mean": row["kl_mean"], "top1": row["top1_agree"], "ppl_delta": row["ppl_test"] - row["ppl_base"]}[metric]
         return g(v)
     m, lo, hi = ci[metric]
     if metric == "top1":
@@ -98,7 +98,7 @@ def quant(ctx=2048, metric="kl_mean"):
     models = sorted({k[0] for k in rows if k[1] == ctx})
     with_ci = any("per_sample" in rows[k][0] for k in rows if k[1] == ctx)
     if with_ci:
-        what = "Mean KL" if metric == "kl_mean" else "Top-1 agreement"
+        what = {"kl_mean": "Mean KL", "top1": "Top-1 agreement", "ppl_delta": "PPL delta"}[metric]
         print(f"{what} [95% CI], {ctx} context, {OPT.dataset}{' spread' if OPT.spread else ''}{', CI over books' if OPT.books else ''}\n")
     else:
         print(f"Mean KL (top-1 agreement), {ctx} context\n")
@@ -129,7 +129,8 @@ def layers():
     print("|---|---|---|---|---|---|---|---|---|")
     for m in models:
         per = sorted((int(k[2].rsplit("=", 1)[1]), v[0]) for k, v in rows.items() if k[0] == m and ",only=" in k[2])
-        if len(per) < 8 or per[0][0] < 0:
+        per = [x for x in per if x[0] >= 0]  # only=-1 spot checks duplicate the last layer
+        if len(per) < 8:
             continue  # partial spot check, not a full per layer run
         rs = [r for _, r in per]
         vals = [r["kl_mean"] for r in rs]
@@ -254,7 +255,7 @@ if __name__ == "__main__":
     ap.add_argument("--dataset", default="pg19")
     ap.add_argument("--spread", action="store_true")
     ap.add_argument("--books", action="store_true", help="resample whole PG-19 books instead of samples")
-    ap.add_argument("--metric", default="kl_mean", help="kl_mean or top1 (quant, sig)")
+    ap.add_argument("--metric", default="kl_mean", help="kl_mean, top1 or ppl_delta (quant); kl_mean, top1 or kl_max (sig)")
     a = ap.parse_args()
     OPT.dataset, OPT.spread, OPT.books = a.dataset, a.spread, a.books
     fn = {"quant": quant, "layers": layers, "outliers": outliers, "tiers": tiers, "latency": latency, "sig": sig}[a.table]
