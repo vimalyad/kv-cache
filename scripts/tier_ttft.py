@@ -52,6 +52,8 @@ ap.add_argument("--buffered-check", action="store_true",
                 help="also time buffered reads after fadvise(DONTNEED) and report page cache residency")
 ap.add_argument("--compile-decode", action="store_true",
                 help="also run every lossy codec with a torch.compile'd decode (labelled <codec>+c)")
+ap.add_argument("--modes", nargs="+", default=["serial", "pipelined"],
+                help="serial, pipelined (producer thread), inline (pipelined without a thread, cpu tier only)")
 ap.add_argument("--tag", default="")
 args = ap.parse_args()
 
@@ -187,11 +189,12 @@ for ctx in args.contexts:
             for T in args.suffix:
                 suf = ids[:, ctx : ctx + T]
                 res = {}
-                for mode in ("serial", "pipelined"):
+                for mode in [m for m in args.modes if not (m == "inline" and tier != "cpu")]:
                     logits = {}
 
                     def go():
-                        logits["x"] = resume(model, restorer, src, suf, ctx, pipelined=(mode == "pipelined"))
+                        logits["x"] = resume(model, restorer, src, suf, ctx, pipelined=(mode != "serial"),
+                                             inline=(mode == "inline"))
                         logits["tok"] = int(logits["x"].argmax())
 
                     # dst is NaN before every run, so reading K/V too early cannot go unnoticed
@@ -204,12 +207,15 @@ for ctx in args.contexts:
                         "top1_match": int(logits["x"].argmax()) == int(ref[T].argmax()),
                     })
                     line += f" | T{T} {mode} {s['median']:7.1f} (err {err:.3g})"
-                                # not always bit equal: the forward itself is not bit repeatable
+                # not always bit equal: the forward itself is not bit repeatable
                 # for some caches (scripts/check_pipeline.py), so keep the diff
-                d = (res["serial"][1] - res["pipelined"][1]).abs().max().item()
-                rows[-1]["pipelined_vs_serial_max_diff"] = d
-                if not (d < 1.0):  # NaN or a real difference
-                    line += f" PIPELINE MISMATCH {d}"
+                for mode in res:
+                    if mode == "serial" or "serial" not in res:
+                        continue
+                    d = (res["serial"][1] - res[mode][1]).abs().max().item()
+                    next(r for r in reversed(rows) if r.get("mode") == mode)["pipelined_vs_serial_max_diff"] = d
+                    if not (d < 1.0):  # NaN or a real difference
+                        line += f" {mode.upper()} MISMATCH {d}"
             print(line)
         if args.buffered_check and paths and not variant:
             # the old way: buffered read after fadvise(DONTNEED), and warm

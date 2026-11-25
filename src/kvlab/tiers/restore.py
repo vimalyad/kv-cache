@@ -218,12 +218,23 @@ def forward_suffix(model, cache, suffix_ids, ctx_len):
 
 
 @torch.no_grad()
-def resume(model, restorer: Restorer, source, suffix_ids, ctx_len, pipelined: bool):
+def resume(model, restorer: Restorer, source, suffix_ids, ctx_len, pipelined: bool, inline: bool = False):
     """Restore the context from `source` and run `suffix_ids` on top.
-    Returns the last position's logits (float32, on GPU)."""
+    Returns the last position's logits (float32, on GPU).
+
+    pipelined + inline: queue every layer's copy and decode on the side
+    stream first (no thread), then launch the model; the GPU still overlaps
+    them, layer i waits on its event. Only makes sense when `source.get`
+    does not block (pinned CPU), and it avoids the GIL fight between a
+    producer thread and the model's own kernel launches."""
     restorer.reset()
     source.start()
-    if pipelined:
+    if pipelined and inline:
+        restorer.run(source)
+        with restorer.layer_hooks(decoder_layers(model)):
+            logits = forward_suffix(model, restorer.make_cache(model.config), suffix_ids, ctx_len)
+        restorer.wait_all()
+    elif pipelined:
         t = threading.Thread(target=restorer.run, args=(source,), daemon=True)
         t.start()
         try:
