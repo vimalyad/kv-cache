@@ -2,7 +2,8 @@
 
 Tokens are chosen like H2O (accumulated attention + a recent window). Each
 evicted token is then folded into the kept token whose key is most similar
-(cosine, per KV head), if the similarity is at least `thr`. Two ways to fold:
+(cosine of the mean centered keys, per KV head), if the similarity is at
+least `thr`. Two ways to fold:
 
 - mode=avg (close to D2O): kept key and value become the attention weighted
   average of the kept token and everything merged into it. Weights are the
@@ -50,11 +51,15 @@ class Merge(Method):
         wk = acc.gather(2, idx).clamp(min=1e-6)
         we = acc.gather(2, ev_idx).clamp(min=1e-6)
         # nearest kept token for every evicted one, chunked over evicted tokens
-        kn = torch.nn.functional.normalize(kk, dim=-1)
+        # cosine on keys minus their per head mean: raw post-RoPE keys share a
+        # big common direction (k_proj bias, sinks), so raw cosines are almost
+        # all close to 1 and say little about which keys behave alike
+        mu = k.float().mean(2, keepdim=True) if self.params.get("center", 1) else 0
+        kn = torch.nn.functional.normalize(kk - mu, dim=-1)
         target = torch.empty(B, H, n_ev, dtype=torch.long, device=k.device)
         sim = torch.empty(B, H, n_ev, device=k.device)
         for st in range(0, n_ev, 2048):
-            en = torch.nn.functional.normalize(ke[:, :, st : st + 2048], dim=-1)
+            en = torch.nn.functional.normalize(ke[:, :, st : st + 2048] - mu, dim=-1)
             s = en @ kn.transpose(-1, -2)
             sim[:, :, st : st + 2048], target[:, :, st : st + 2048] = s.max(-1)
         ok = (sim >= thr).float()

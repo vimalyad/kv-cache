@@ -31,6 +31,11 @@ Spec: lowrank:kr=0.5,vr=0.5,group=4,rope=pre,alloc=uniform,bits=16
 - bits: quantize the latent per token in groups of 32 (asymmetric, fp16
   scale and zero). center=1 subtracts the per channel mean first. had=1
   rotates each group of 32 latent dims with a Hadamard matrix first.
+- pc=1: PCA on the centered data (covariance instead of K^T K). The
+  calibration mean is subtracted before projecting and added back after,
+  so it acts like a bias on the projection. Without it the first component
+  of a k_proj bias model is mostly the constant channel, which also throws
+  off alloc=energy.
 
 Memory: latent bytes plus the reconstruction basis (g*D x r, fp16) for every
 group. The basis is really a weight, shared by every sequence in a batch, and
@@ -81,7 +86,7 @@ def gram_stats(model, calib: torch.Tensor, device) -> dict:
     key = (id(model), calib.shape, int(calib[0, :8].sum()))
     if key in _GRAM:
         return _GRAM[key]
-    st = {"kpre": {}, "kpost": {}, "v": {}, "n": 0}
+    st = {"kpre": {}, "kpost": {}, "v": {}, "sum": {}, "n": 0}
     L = calib.shape[1]
     cos, sin = rope_cos_sin(model, torch.arange(L), device)
     for seq in calib:
@@ -93,6 +98,7 @@ def gram_stats(model, calib: torch.Tensor, device) -> dict:
                 flat = x[0].permute(1, 0, 2).reshape(L, -1).double()  # [S, Hkv*D]
                 g = flat.T @ flat
                 st[name][i] = st[name].get(i, 0) + g
+                st["sum"][(name, i)] = st["sum"].get((name, i), 0) + flat.sum(0)
         st["n"] += L
         del out
     _GRAM[key] = st
@@ -145,6 +151,7 @@ class LowRank(Method):
         self.alloc = p.get("alloc", "uniform")
         self.bits = int(p.get("bits", 16))
         self.step = int(p.get("step", 32 if self.bits < 16 else 16))
+        self.pc = bool(p.get("pc", 0))
         self.bases = None  # (kind, layer) -> list of [gD, r] float32 per group
         self.latent_bytes: dict = {}
         self.basis_bytes: dict = {}
@@ -161,10 +168,18 @@ class LowRank(Method):
         groups = _groups(Hkv, self.group)
         kname = "kpre" if self.rope == "pre" else "kpost"
         eig = {}
+        self.means = {}
         for kind, name in (("k", kname), ("v", "v")):
             for layer, G in st[name].items():
+                mu_all = st["sum"][(name, layer)] / st["n"]
                 for gi, (a, b) in enumerate(groups):
                     sub = G[a * D : b * D, a * D : b * D]
+                    if self.pc:
+                        # PCA of the token varying part; the mean (a fixed
+                        # vector, like a bias) is added back after reconstruction
+                        mu = mu_all[a * D : b * D]
+                        sub = sub / st["n"] - torch.outer(mu, mu)
+                        self.means[(kind, layer, gi)] = mu.float()
                     lam, vec = torch.linalg.eigh(sub)
                     eig[(kind, layer, gi)] = (lam.flip(0).float(), vec.flip(1).float())
         dims = {key: e[0].numel() for key, e in eig.items()}
@@ -227,14 +242,21 @@ class LowRank(Method):
             xf = undo_rope(xf, cos, sin)
         out = xf.clone()
         lat, basis = 0.0, 0.0
-        for (a, b), P in zip(self.groups, self.bases[(kind, layer)]):
+        for gi, ((a, b), P) in enumerate(zip(self.groups, self.bases[(kind, layer)])):
             if P is None:
                 lat += B * S * (b - a) * D * 2
                 continue
             flat = xf[:, a:b].permute(0, 2, 1, 3).reshape(B * S, -1)  # [B*S, gD]
+            mu = self.means.get((kind, layer, gi))
+            if mu is not None:
+                flat = flat - mu
+                basis += mu.numel() * 2
             z = (flat @ P).to(x.dtype).float()  # the latent is stored in 16 bit
             z = self._quant_latent(z)
-            rec = (z @ P.T).view(B, S, b - a, D).permute(0, 2, 1, 3)
+            rec = z @ P.T
+            if mu is not None:
+                rec = rec + mu
+            rec = rec.view(B, S, b - a, D).permute(0, 2, 1, 3)
             out[:, a:b] = rec
             lat += B * self._latent_cost(S, P.shape[1])
             basis += P.numel() * 2
