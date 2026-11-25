@@ -197,6 +197,29 @@ most tokens alone and breaks a few badly. Which one is "better" depends on
 the metric, so the paper should report both and not name a winner from one
 of them.
 
+## 8k context, eviction (Qwen2.5-7B, Qwen3-8B)
+
+128 samples, PG-19, first chunks and spread (8448 token chunks, so the
+first-chunk set again covers only a few books). Mean KL, spread set:
+
+| method | mem | Qwen2.5-7B | Qwen3-8B |
+|---|---|---|---|
+| KIVI-4 | 0.32 | 0.00144 [0.0014, 0.00148] | 0.00185 [0.00178, 0.00194] |
+| KIVI-2 | 0.20 | 0.0265 [0.0253, 0.0277] | 0.0342 [0.0326, 0.0358] |
+| StreamingLLM 25% | 0.25 | 0.0562 [0.0478, 0.0661] | 0.0749 [0.0636, 0.0876] |
+| SnapKV 25% | 0.25 | 0.037 [0.0306, 0.0442] | 0.044 [0.0361, 0.0536] |
+| H2O 25% | 0.25 | 0.025 [0.0217, 0.0287] | 0.0285 [0.0243, 0.0334] |
+| StreamingLLM 12.5% | 0.125 | 0.0899 [0.079, 0.102] | 0.117 [0.103, 0.132] |
+| SnapKV 12.5% | 0.125 | 0.0678 [0.0582, 0.0779] | 0.0836 [0.0718, 0.0967] |
+| H2O 12.5% | 0.125 | 0.05 [0.044, 0.0563] | 0.0591 [0.0517, 0.0672] |
+
+Paired (book bootstrap on the spread set): H2O vs SnapKV 0.65 to 0.74,
+SnapKV vs StreamingLLM 0.59 to 0.75, significant in all 8 (model, budget)
+cells and also on the first-chunk set. The journal's "same ranking in all 8
+cells" holds. KIVI-2 (0.20 memory) vs H2O at 25%: tie on Qwen2.5 (1.06
+[0.95, 1.20]); on Qwen3 tie on the first chunks (1.10 [0.96, 1.28]) and H2O
+better on the spread set (1.20 [1.06, 1.38]).
+
 ## Journal claims, with CIs
 
 Holds:
@@ -237,17 +260,22 @@ Does not hold, or needs rewording:
   depends on the metric; on code KIVI-2 is 1.7 to 4x better everywhere".
 - "Centering alone is neutral (Falcon, Mistral) or a bit worse." Mistral is
   2.3 to 3.5x worse with centering, significant on every dataset. Only
-  Falcon is neutral.
+  Falcon is close to neutral (within about 10% either way).
 - "The best int4 recipe overall is Hadamard + centering: best or within
   noise of best on every model." Not on Mistral (plain Hadamard is 1.9x
   better, plain int4 is also better) and not on Granite (plain Hadamard
   1.6x better). The fair summary is: Hadamard + centering is the only 4 bit
-  per token recipe that never collapses, and it costs up to 2x against the
-  best recipe for a given model.
+  per token recipe that never collapses, and it costs up to 3.6x (Granite
+  on WikiText) against the best recipe for a given model.
 - "On Qwen3-8B layer 0 is still the most sensitive single layer." Not
   significant against layer 5.
 
-Not rechecked here: everything at 8k except the eviction ranking (below),
+- "At similar memory quantization still wins: KIVI-2 at 0.20 memory has
+  the same KL as H2O at 0.25" (8k). Still true that they are close, but on
+  Qwen3-8B with spread samples H2O is now significantly better (KIVI-2 is
+  1.2x [1.06, 1.38] worse). KIVI-2 does use 20% less memory.
+
+Not rechecked here: everything at 8k except the eviction ranking above,
 the tiered chain table, latency, and the per layer runs of the other five
 models (still 16 samples). The tiered chain conclusions with large gaps
 (uniform 4 bit 5 to 7x better than the best chain, raw score 4 to 10x
