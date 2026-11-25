@@ -12,3 +12,4 @@ results/raw/
 .daytona_lastlog
 logs/
 COMMIT
+.claude/

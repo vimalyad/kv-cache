@@ -422,3 +422,33 @@ the same run, and `results/tier_latency_Qwen3-8B_1795633083.json`.
   timing), treat the disk column as preliminary. The CPU column is solid.
 - One more caveat: dequant here is a separate pass. A fused kernel would
   read the low bit data inside attention and skip materializing bf16.
+
+## 2026-11-26: tier latency v2 (details in docs/findings/latency.md)
+
+This replaces the disk numbers above. The 10 s bf16 disk restore at 32k came
+from the old read path (pickled files, buffered reads at 0.5-1.3 GB/s,
+copies from unpinned memory), not from the disk. With one raw file per layer
+read with O_DIRECT, throughput is about the same for every codec (4.3-5.1
+GB/s at 32k), close to what the disk can do.
+
+Resume time to first token, Qwen3-8B, H100 (pipelined, kivi decode compiled):
+
+| ctx | recompute | from CPU bf16 | from CPU kivi4 | from disk bf16 | from disk kivi2 |
+|---|---|---|---|---|---|
+| 2k | 71 ms | 32 | 37 | 69 | 45 |
+| 8k | 287 ms | 32 | 35 | 258 | 61 |
+| 32k | 1532 ms | 86 | 39 | 945 | 198 |
+
+- Dequant needs a compiled kernel to be worth it. Eager dequant runs at
+  100-170 GB/s (about 5% of HBM bandwidth), slower than the PCIe copy it
+  saves; torch.compile makes it 10-15x faster.
+- Restoring layer by layer while the model runs almost hides the restore at
+  long context (CPU kivi4 at 32k: 65 -> 39 ms). At short context the extra
+  thread costs a few ms.
+- Break-even on the 8B model: the CPU tier wins from 1k tokens, compressed
+  disk from 2k, bf16 disk only from 8k. On 0.5B / 1.5B models recompute is
+  cheaper, so break-even moves to 4k-8k.
+- There is a floor of about 30 ms (8B) from the HF eager forward itself, with
+  no CUDA graphs. Restore-only numbers carry over to other stacks better
+  than the TTFT numbers do.
+- The disk is a shared virtual disk, and runs varied by up to 2x.
