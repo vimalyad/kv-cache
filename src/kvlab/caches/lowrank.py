@@ -82,10 +82,13 @@ def undo_rope(k, cos, sin):
 
 
 @torch.no_grad()
-def gram_stats(model, calib: torch.Tensor, device) -> dict:
+def gram_stats(model, calib: torch.Tensor, device, skip: int = 0) -> dict:
     """Per layer K^T K (pre and post RoPE) and V^T V over calibration tokens,
-    with the KV heads concatenated: [layer] -> [Hkv*D, Hkv*D] float64."""
-    key = (id(model), calib.shape, int(calib[0, :8].sum()))
+    with the KV heads concatenated: [layer] -> [Hkv*D, Hkv*D] float64.
+    The first `skip` tokens of every sequence are left out (attention sinks,
+    which have huge, atypical K/V and would pull the mean and the top
+    components towards themselves)."""
+    key = (id(model), calib.shape, int(calib[0, :8].sum()), skip)
     if key in _GRAM:
         return _GRAM[key]
     st = {"kpre": {}, "kpost": {}, "v": {}, "sum": {}, "n": 0}
@@ -97,11 +100,11 @@ def gram_stats(model, calib: torch.Tensor, device) -> dict:
             k = layer.keys.float()
             v = layer.values.float()
             for name, x in (("kpost", k), ("kpre", undo_rope(k, cos, sin)), ("v", v)):
-                flat = x[0].permute(1, 0, 2).reshape(L, -1).double()  # [S, Hkv*D]
+                flat = x[0, :, skip:].permute(1, 0, 2).reshape(L - skip, -1).double()  # [S, Hkv*D]
                 g = flat.T @ flat
                 st[name][i] = st[name].get(i, 0) + g
                 st["sum"][(name, i)] = st["sum"].get((name, i), 0) + flat.sum(0)
-        st["n"] += L
+        st["n"] += L - skip
         del out
     _GRAM[key] = st
     return st
@@ -163,7 +166,9 @@ class LowRank(Method):
 
     # ------------------------------------------------------------ calibration
     def calibrate(self, model, calib, device):
-        st = gram_stats(model, calib, device)
+        # calib_skip defaults to the number of exact sink tokens: those are
+        # never projected, so the basis should not be fitted to them
+        st = gram_stats(model, calib, device, int(self.params.get("calib_skip", self.sinks)))
         self.model = model
         cfg = model.config
         D = getattr(cfg, "head_dim", None) or cfg.hidden_size // cfg.num_attention_heads
