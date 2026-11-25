@@ -39,6 +39,12 @@ quantization, eviction and tiered caches*
    - Restoring from pinned CPU is ~18x faster than recomputing at 32k on an
      H100. Compressed disk restores beat recomputing at 8k+ (disk numbers
      still preliminary).
+7. Downstream (instruct models): the int4 collapse is a real failure (0/120
+   passkeys, -27 F1 on QA for Qwen2.5) and centering removes it, but MMLU
+   barely notices (-1.6 points). SnapKV beats H2O on retrieval and QA when
+   the question is at the end, reversing the plain-text KL ranking. KL
+   ranks QA damage well (Spearman ~0.85) and retrieval poorly (~0.6), so
+   KL plus flips plus one retrieval task is the minimum honest report.
 
 ## Sections
 
@@ -51,13 +57,11 @@ quantization, eviction and tiered caches*
 7. Tiered KV chains: quality vs memory vs restore latency
 8. Do cheap metrics predict downstream ones (flips, needle, LongBench)
 9. Related work (docs/literature.md)
-10. Limitations: base models only so far, teacher forced continuation, no
+10. Limitations: 7-8B models only, one prompt format per task, teacher forced continuation, no
     fused kernels (latency of the quantized attention itself not measured)
 
 ## Still to do for a full paper
 
-- Instruct models and downstream tasks (flips on MMLU, needle, LongBench
-  subset)
 - Llama-3.1-8B once the HF license is accepted
 - Decode time eviction and PyramidKV
 - Low rank (Palu style)
