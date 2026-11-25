@@ -408,9 +408,11 @@ the same run, and `results/tier_latency_Qwen3-8B_1795633083.json`.
   at 32k; batched it takes 66 ms (63x faster). Restoring from pinned CPU
   memory is about 18x faster than recomputing at 32k, and the quantized
   codecs are a bit faster than bf16 (fewer bytes over PCIe, cheap dequant).
-- Disk: at 2k and 8k, compressed disk restores are 1.3 to 1.8x faster than
-  recomputing at 8k, and bf16 from disk is slower than recomputing. At 32k
-  kivi2 from disk (433 ms) is 3.7x faster than recomputing.
+- Disk: at 2k every disk restore is slower than recomputing (106 to 234 ms
+  vs 71 ms). At 8k the compressed ones win (kivi4 1.3x, kivi2 1.8x faster
+  than recomputing) while bf16 from disk is still 2.5x slower. At 32k kivi2
+  from disk (433 ms) is 3.7x faster than recomputing. So compression is what
+  makes a disk tier worth having.
 - **The 32k disk numbers for bf16 / int8 do not add up** (10.2 s and 11.9 s,
   against 0.74 s for kivi4 with 1/3 the bytes). That is 200 to 450 MB/s
   against about 1.8 GB/s, so something other than bandwidth is going on:
