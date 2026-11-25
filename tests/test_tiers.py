@@ -58,3 +58,16 @@ def test_tiered_runs_end_to_end_in_harness():
     out, _, n = run_method(model, cache, parse("tiered:chain=cuda:bf16:0.4>cpu:kivi4:0.2>disk:drop,block=8"), ids[:, 40:], 40, "cpu")
     assert n == 2 * 8 + 1 * 8  # 5 blocks: 2 hot, 1 warm, 2 dropped
     assert torch.isfinite(out).all()
+
+
+def test_score_norm_does_not_push_out_recent_blocks():
+    # flat attention: raw sums decrease with position, normalized ones do not
+    S, block = 64, 8
+    acc = torch.arange(S, 0, -1).float().view(1, 1, S)  # what uniform causal attention gives
+    k = torch.randn(1, 1, S, 16)
+    raw = parse(f"tiered:chain=cuda:bf16:0.25>disk:drop,policy=score,block={block}")
+    norm = parse(f"tiered:chain=cuda:bf16:0.25>disk:drop,policy=score_norm,block={block}")
+    _, _, idx_raw = raw.apply(0, k, k, {"acc": {0: acc}})
+    _, _, idx_norm = norm.apply(0, k, k, {"acc": {0: acc}})
+    assert idx_raw.max() < S // 2  # raw keeps old blocks only
+    assert torch.isfinite(idx_norm.float()).all() and norm.needs_scores

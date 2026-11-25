@@ -270,7 +270,8 @@ class Tiered(Method):
 
         tiered:chain=cuda:bf16:0.1>cpu:kivi4:0.4>disk:kivi2,policy=recency,block=64
 
-    policy=score ranks blocks by accumulated attention (H2O scores).
+    policy=score ranks blocks by accumulated attention (H2O scores),
+    policy=score_norm by attention per query that could see the block.
     """
 
     def __post_init__(self):
@@ -281,7 +282,7 @@ class Tiered(Method):
         self.block = int(self.params.get("block", 64))
         # instance level overrides of the class flags
         self.evicts = any(t.codec.name == "drop" for t in self.tiers)
-        self.needs_scores = self.policy == "score"
+        self.needs_scores = self.policy in ("score", "score_norm")
         self.last_bytes = None
 
     def apply(self, layer, k, v, ctx):
@@ -290,8 +291,14 @@ class Tiered(Method):
         S = k.shape[-2]
         n = S // self.block
         scores = None
-        if self.policy == "score":
+        if self.policy in ("score", "score_norm"):
             acc = ctx["acc"][layer][0].sum(0)  # sum over kv heads -> [S]
+            if self.policy == "score_norm":
+                # Under a causal mask token j is seen by S - j queries, so raw
+                # accumulated attention favours old tokens and pushes the most
+                # recent blocks out. Divide by the number of queries that
+                # could attend to get the average attention per query.
+                acc = acc / torch.arange(S, 0, -1, device=acc.device, dtype=acc.dtype)
             scores = acc[: n * self.block].view(n, self.block).sum(-1).tolist()
         assignment = assign_blocks(n, self.tiers, self.policy, scores)
         store = TieredLayer(k, v, self.tiers, self.block, assignment)

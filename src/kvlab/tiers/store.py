@@ -47,7 +47,7 @@ def assign_blocks(n_blocks: int, tiers: list[Tier], policy: str, block_scores=No
     """
     if policy == "recency":
         order = list(range(min(sink_blocks, n_blocks))) + list(range(n_blocks - 1, sink_blocks - 1, -1))
-    elif policy == "score":
+    elif policy in ("score", "score_norm"):
         rest = [b for b in range(n_blocks) if b >= sink_blocks]
         rest.sort(key=lambda b: -float(block_scores[b]))
         order = list(range(min(sink_blocks, n_blocks))) + rest
