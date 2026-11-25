@@ -45,3 +45,19 @@ def summarize(stats: list[dict]) -> dict:
         "ppl_test": nt.mean().exp().item(),
         "n_tokens": kl.numel(),
     }
+
+
+def per_sample(stats: list[dict]) -> dict:
+    """One number per sample for each metric, so CIs can be computed later by
+    resampling samples (tokens inside one sample are correlated)."""
+
+    def r(xs):
+        return [float(f"{float(x):.6g}") for x in xs]
+
+    return {
+        "kl_mean": r(s["kl"].double().mean() for s in stats),
+        "kl_max": r(s["kl"].max() for s in stats),
+        "top1": r(s["agree"].float().mean() for s in stats),
+        "nll_base": r(s["nll_base"].double().mean() for s in stats),
+        "nll_test": r(s["nll_test"].double().mean() for s in stats),
+    }

@@ -5,16 +5,26 @@
     python scripts/tables.py outliers   # key structure at the extreme layers
     python scripts/tables.py tiers
     python scripts/tables.py latency
+    python scripts/tables.py sig        # paired comparisons with bootstrap CIs
 
-For each (model, context, method) the newest file wins.
+Options: --dataset pg19|wikitext|code, --spread (samples spread over the
+whole dataset), --books (PG-19 only: resample whole books, not samples).
+
+For each (model, context, method) the newest file wins. Rows that have per
+sample data are printed as "mean [lo, hi]" (95% bootstrap CI over samples).
 """
 
+import argparse
 import glob
 import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from kvlab.metrics.stats import paired, row_cis  # noqa: E402
+
 R = Path(__file__).resolve().parents[1] / "results"
+OPT = argparse.Namespace(dataset="pg19", spread=False, books=False)
 
 
 def load_kl():
@@ -22,35 +32,83 @@ def load_kl():
     for f in sorted(glob.glob(str(R / "kl_*.json"))):
         d = json.load(open(f))
         m = d["meta"]
+        if m.get("dataset", "pg19") != OPT.dataset or bool(m.get("spread", False)) != OPT.spread:
+            continue
         for r in d["results"]:
             rows[(m["model"].split("/")[-1], m["context"], r["method"])] = (r, m, Path(f).name)
     return rows
+
+
+def clusters(model, row):
+    """Book of each sample, for --books (None means plain sample bootstrap)."""
+    if not OPT.books or "per_sample" not in row:
+        return None
+    f = R / "sample_docs_pg19.json"
+    docs = json.load(open(f)).get(model) if f.exists() else None
+    if not docs:
+        return None
+    ids = docs["spread" if OPT.spread else "default"]
+    n = len(row["per_sample"]["kl_mean"])
+    return ids if len(ids) == n else None
+
+
+def g(x):
+    return f"{x:.3g}"
+
+
+def cell(model, row, metric="kl_mean"):
+    """'mean [lo, hi]' when the row has per sample data, else the point value."""
+    ci = row_cis(row, clusters=clusters(model, row), n_boot=4000)
+    if ci is None:
+        v = {"kl_mean": row["kl_mean"], "top1": row["top1_agree"], "ppl_delta": row["ppl_test"] - row["ppl_base"]}[metric]
+        return g(v)
+    m, lo, hi = ci[metric]
+    if metric == "top1":
+        return f"{m:.3f} [{lo:.3f}, {hi:.3f}]"
+    return f"{g(m)} [{g(lo)}, {g(hi)}]"
 
 
 def short(model):
     return model.replace("-Base", "").replace("granite-3.3-8b-base", "Granite-3.3-8B").replace("OLMo-2-1124-7B", "OLMo-2-7B")
 
 
-def quant(ctx=2048):
+QUANT_METHODS = [
+    ("int8", "quant:bits=8"),
+    ("int4", "quant:bits=4,group=32"),
+    ("int4 centered", "quant:bits=4,group=32,center=1"),
+    ("int4 skip first/last", "quant:bits=4,group=32,skip=0+-1"),
+    ("Hadamard int4", "had:bits=4,group=32"),
+    ("Hadamard int4 centered", "had:bits=4,group=32,center=1"),
+    ("KIVI-4", "kivi:bits=4,group=32,residual=128"),
+    ("int2 centered", "quant:bits=2,group=32,center=1"),
+    ("Hadamard int2 centered", "had:bits=2,group=32,center=1"),
+    ("KIVI-2", "kivi:bits=2,group=32,residual=128"),
+    ("K4/V2 centered", "quant:kbits=4,vbits=2,group=32,center=1"),
+    ("K8/V2", "quant:kbits=8,vbits=2,group=32"),
+    ("StreamingLLM 25%", "streaming:budget=512,sinks=4"),
+    ("SnapKV 25%", "snapkv:budget=512,window=32"),
+    ("H2O 25%", "h2o:budget=512"),
+    # 8k context: the same 25% / 12.5% budgets
+    ("StreamingLLM 25% (8k)", "streaming:budget=2048,sinks=4"),
+    ("SnapKV 25% (8k)", "snapkv:budget=2048,window=32"),
+    ("H2O 25% (8k)", "h2o:budget=2048"),
+    ("StreamingLLM 12.5% (8k)", "streaming:budget=1024,sinks=4"),
+    ("SnapKV 12.5% (8k)", "snapkv:budget=1024,window=32"),
+    ("H2O 12.5% (8k)", "h2o:budget=1024"),
+]
+SPEC = dict(QUANT_METHODS)
+
+
+def quant(ctx=2048, metric="kl_mean"):
     rows = load_kl()
-    methods = [
-        ("int8", "quant:bits=8"),
-        ("int4", "quant:bits=4,group=32"),
-        ("int4 centered", "quant:bits=4,group=32,center=1"),
-        ("int4 skip first/last", "quant:bits=4,group=32,skip=0+-1"),
-        ("Hadamard int4", "had:bits=4,group=32"),
-        ("Hadamard int4 centered", "had:bits=4,group=32,center=1"),
-        ("KIVI-4", "kivi:bits=4,group=32,residual=128"),
-        ("int2 centered", "quant:bits=2,group=32,center=1"),
-        ("Hadamard int2 centered", "had:bits=2,group=32,center=1"),
-        ("KIVI-2", "kivi:bits=2,group=32,residual=128"),
-        ("K4/V2 centered", "quant:kbits=4,vbits=2,group=32,center=1"),
-        ("StreamingLLM 25%", "streaming:budget=512,sinks=4"),
-        ("SnapKV 25%", "snapkv:budget=512,window=32"),
-        ("H2O 25%", "h2o:budget=512"),
-    ]
+    methods = QUANT_METHODS
     models = sorted({k[0] for k in rows if k[1] == ctx})
-    print(f"Mean KL (top-1 agreement), {ctx} context\n")
+    with_ci = any("per_sample" in rows[k][0] for k in rows if k[1] == ctx)
+    if with_ci:
+        what = {"kl_mean": "Mean KL", "top1": "Top-1 agreement", "ppl_delta": "PPL delta"}[metric]
+        print(f"{what} [95% CI], {ctx} context, {OPT.dataset}{' spread' if OPT.spread else ''}{', CI over books' if OPT.books else ''}\n")
+    else:
+        print(f"Mean KL (top-1 agreement), {ctx} context\n")
     print("| method | mem | " + " | ".join(short(m) for m in models) + " |")
     print("|---|---|" + "---|" * len(models))
     for label, spec in methods:
@@ -60,7 +118,10 @@ def quant(ctx=2048):
             if hit:
                 r = hit[0]
                 mem = f"{r['kv_bytes_ratio']:.2f}"
-                cells.append(f"{r['kl_mean']:.3g} ({r['top1_agree']:.2f})")
+                if with_ci:
+                    cells.append(cell(m, r, metric))
+                else:
+                    cells.append(f"{r['kl_mean']:.3g} ({r['top1_agree']:.2f})")
             else:
                 cells.append("-")
         if any(c != "-" for c in cells):
@@ -71,23 +132,83 @@ def layers():
     rows = load_kl()
     models = sorted({k[0] for k in rows if k[2].endswith(",only=0")})
     print("Per layer key sensitivity (per token int4 keys in one layer only, mean KL)\n")
-    print("| model | all layers | skip first+last | layer 0 | last layer | median other | worst other |")
-    print("|---|---|---|---|---|---|---|")
+    print("| model | n | all layers | skip first+last | layer 0 | last layer | median other | worst other | L0 / worst other |")
+    print("|---|---|---|---|---|---|---|---|---|")
     for m in models:
-        per = sorted(
-            (int(k[2].rsplit("=", 1)[1]), v[0]["kl_mean"]) for k, v in rows.items() if k[0] == m and ",only=" in k[2]
-        )
-        if len(per) < 8 or per[0][0] < 0:
+        per = sorted((int(k[2].rsplit("=", 1)[1]), v[0]) for k, v in rows.items() if k[0] == m and ",only=" in k[2])
+        per = [x for x in per if x[0] >= 0]  # only=-1 spot checks duplicate the last layer
+        if len(per) < 8:
             continue  # partial spot check, not a full per layer run
-        vals = [x for _, x in per]
+        rs = [r for _, r in per]
+        vals = [r["kl_mean"] for r in rs]
         allk = rows.get((m, 2048, "quant:kbits=4,vbits=16,group=32"))
         skip = rows.get((m, 2048, "quant:kbits=4,vbits=16,group=32,skip=0+-1"))
-        mid = sorted(vals[1:-1])
-        worst = max(range(1, len(vals) - 1), key=lambda i: vals[i])
+        mid = sorted(range(1, len(vals) - 1), key=lambda i: vals[i])
+        med = mid[len(mid) // 2]
+        worst = mid[-1]
+        n = len(rs[0]["per_sample"]["kl_mean"]) if "per_sample" in rs[0] else rs[0].get("n_tokens", 0) // 256
+        c = lambda r: cell(m, r) if r else "-"  # noqa: E731
+        vs = "-"
+        if "per_sample" in rs[0]:
+            p = paired(rs[0]["per_sample"]["kl_mean"], rs[worst]["per_sample"]["kl_mean"], clusters=clusters(m, rs[0]), n_boot=4000)
+            vs = f"{g(p.ratio)} [{g(p.ratio_lo)}, {g(p.ratio_hi)}]{'' if p.significant else ' ns'}"
         print(
-            f"| {short(m)} | {allk[0]['kl_mean'] if allk else float('nan'):.3g} | {skip[0]['kl_mean'] if skip else float('nan'):.3g} | {vals[0]:.3g} | {vals[-1]:.3g} | "
-            f"{mid[len(mid) // 2]:.3g} | {vals[worst]:.3g} (L{worst}) |"
+            f"| {short(m)} | {n} | {c(allk and allk[0])} | {c(skip and skip[0])} | {c(rs[0])} | {c(rs[-1])} | "
+            f"{c(rs[med])} (L{med}) | {c(rs[worst])} (L{worst}) | {vs} |"
         )
+
+
+# (label, A, B): is A better (lower KL) than B?
+COMPARISONS = [
+    ("H2O vs SnapKV", "H2O 25%", "SnapKV 25%"),
+    ("SnapKV vs StreamingLLM", "SnapKV 25%", "StreamingLLM 25%"),
+    ("H2O vs StreamingLLM", "H2O 25%", "StreamingLLM 25%"),
+    ("KIVI-2 vs H2O", "KIVI-2", "H2O 25%"),
+    ("int4 centered vs int4", "int4 centered", "int4"),
+    ("Hadamard int4 vs int4", "Hadamard int4", "int4"),
+    ("Had+center vs center (int4)", "Hadamard int4 centered", "int4 centered"),
+    ("Had+center vs Hadamard (int4)", "Hadamard int4 centered", "Hadamard int4"),
+    ("Had+center vs skip first/last", "Hadamard int4 centered", "int4 skip first/last"),
+    ("Had+center int4 vs KIVI-4", "Hadamard int4 centered", "KIVI-4"),
+    ("Had+center vs center (int2)", "Hadamard int2 centered", "int2 centered"),
+    ("KIVI-2 vs Had+center int2", "KIVI-2", "Hadamard int2 centered"),
+    ("KIVI-2 vs K4/V2 centered", "KIVI-2", "K4/V2 centered"),
+    ("H2O vs SnapKV 25% (8k)", "H2O 25% (8k)", "SnapKV 25% (8k)"),
+    ("SnapKV vs StreamingLLM 25% (8k)", "SnapKV 25% (8k)", "StreamingLLM 25% (8k)"),
+    ("KIVI-2 vs H2O 25% (8k)", "KIVI-2", "H2O 25% (8k)"),
+    ("H2O vs SnapKV 12.5% (8k)", "H2O 12.5% (8k)", "SnapKV 12.5% (8k)"),
+    ("SnapKV vs StreamingLLM 12.5% (8k)", "SnapKV 12.5% (8k)", "StreamingLLM 12.5% (8k)"),
+]
+
+
+def sig(ctx=2048, metric="kl_mean"):
+    """Paired bootstrap per model: ratio of means A/B [95% CI]. Bold when the
+    CI of the difference excludes 0. In brackets after: share of samples
+    where A has the lower value."""
+    rows = load_kl()
+    models = sorted({k[0] for k in rows if k[1] == ctx})
+    print(f"Paired comparisons, {metric}, ratio A/B [95% CI] (share of samples with A < B), "
+          f"{OPT.dataset}{' spread' if OPT.spread else ''}{', CI over books' if OPT.books else ''}. Bold = significant.\n")
+    print("| A vs B | " + " | ".join(short(m) for m in models) + " | A better / ns / B better |")
+    print("|---|" + "---|" * len(models) + "---|")
+    for label, a, b in COMPARISONS:
+        cells, tally = [], {"A": 0, "ns": 0, "B": 0}
+        for m in models:
+            ra, rb = rows.get((m, ctx, SPEC[a])), rows.get((m, ctx, SPEC[b]))
+            if not (ra and rb and "per_sample" in ra[0] and "per_sample" in rb[0]):
+                cells.append("-")
+                continue
+            xa, xb = ra[0]["per_sample"][metric], rb[0]["per_sample"][metric]
+            if len(xa) != len(xb):
+                cells.append("-")
+                continue
+            p = paired(xa, xb, clusters=clusters(m, ra[0]), n_boot=4000)
+            v = p.verdict(lower_is_better=metric != "top1")
+            tally[v] += 1
+            txt = f"{g(p.ratio)} [{g(p.ratio_lo)}, {g(p.ratio_hi)}]"
+            cells.append((f"**{txt}**" if v != "ns" else txt) + f" ({p.frac_a_lt_b:.0%})")
+        if any(c != "-" for c in cells):
+            print(f"| {label} | " + " | ".join(cells) + f" | {tally['A']} / {tally['ns']} / {tally['B']} |")
 
 
 def outliers():
@@ -141,4 +262,14 @@ def latency():
 
 
 if __name__ == "__main__":
-    {"quant": quant, "layers": layers, "outliers": outliers, "tiers": tiers, "latency": latency}[sys.argv[1]]()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("table", choices=["quant", "layers", "outliers", "tiers", "latency", "sig"])
+    ap.add_argument("--dataset", default="pg19")
+    ap.add_argument("--spread", action="store_true")
+    ap.add_argument("--books", action="store_true", help="resample whole PG-19 books instead of samples")
+    ap.add_argument("--context", type=int, default=2048, help="context length (quant, sig)")
+    ap.add_argument("--metric", default="kl_mean", help="kl_mean, top1 or ppl_delta (quant); kl_mean, top1 or kl_max (sig)")
+    a = ap.parse_args()
+    OPT.dataset, OPT.spread, OPT.books = a.dataset, a.spread, a.books
+    fn = {"quant": quant, "layers": layers, "outliers": outliers, "tiers": tiers, "latency": latency, "sig": sig}[a.table]
+    fn(ctx=a.context, metric=a.metric) if a.table in ("quant", "sig") else fn()
