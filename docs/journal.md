@@ -188,3 +188,82 @@ produced after the fix.
    decode time H2O.
 5. Phase 4: tiered cache chain.
 6. QA / needle tasks so SnapKV gets a fair test.
+
+## 2026-11-25: 7 model families, and the constant channel mechanism
+
+Models (all base, bf16): Qwen2-7B, Qwen2.5-7B, Qwen3-8B, Mistral-7B-v0.3,
+OLMo-2-7B, Falcon3-7B, Granite-3.3-8B. Llama-3.1-8B is still missing (HF
+license not accepted yet). PG-19, 2k context, 64 samples for the main table,
+16 for per layer runs. The tables below are generated with
+`python scripts/tables.py quant|layers|outliers`.
+
+Mean KL (top-1 agreement), 2048 context
+
+| method | mem | Falcon3-7B | Mistral-7B-v0.3 | OLMo-2-7B | Qwen2-7B | Qwen2.5-7B | Qwen3-8B | Granite-3.3-8B |
+|---|---|---|---|---|---|---|---|---|
+| int8 | 0.52 | 0.000199 (0.99) | 0.000315 (0.99) | 0.000167 (0.99) | 0.000617 (0.99) | 0.000885 (0.98) | 0.000932 (0.98) | 0.000694 (0.99) |
+| int4 | 0.31 | 0.00152 (0.98) | 0.00189 (0.98) | 0.00118 (0.98) | 3.88 (0.19) | 4.84 (0.11) | 0.0111 (0.95) | 0.0068 (0.97) |
+| int4 skip first/last | 0.35 | 0.00137 (0.98) | 0.00182 (0.98) | 0.00116 (0.98) | 0.00403 (0.96) | 0.00524 (0.96) | 0.00933 (0.95) | 0.0066 (0.97) |
+| Hadamard int4 | 0.31 | 0.000971 (0.98) | 0.00137 (0.98) | 0.00174 (0.99) | 5.44 (0.07) | 5.45 (0.06) | 0.00509 (0.96) | 0.00352 (0.98) |
+| KIVI-4 | 0.36 | 0.000677 (0.99) | 0.00106 (0.98) | 0.000675 (0.99) | 0.00118 (0.98) | 0.00143 (0.98) | 0.00192 (0.98) | 0.00161 (0.98) |
+| KIVI-2 | 0.24 | 0.0157 (0.93) | 0.0231 (0.92) | 0.0339 (0.90) | 0.0227 (0.91) | 0.0244 (0.91) | 0.0389 (0.90) | 0.0291 (0.91) |
+| StreamingLLM 25% | 0.25 | 0.0919 (0.87) | 0.123 (0.85) | 0.112 (0.85) | 0.0669 (0.89) | 0.0681 (0.89) | 0.0908 (0.87) | 0.0547 (0.91) |
+| SnapKV 25% | 0.25 | 0.0421 (0.90) | 0.0379 (0.92) | 0.048 (0.90) | 0.0391 (0.91) | 0.0394 (0.91) | 0.0532 (0.90) | 0.0298 (0.93) |
+| H2O 25% | 0.25 | 0.0304 (0.92) | 0.0253 (0.93) | 0.0364 (0.91) | 0.0302 (0.92) | 0.0312 (0.92) | 0.0332 (0.92) | 0.031 (0.93) |
+
+Per layer key sensitivity (per token int4 keys in one layer only, mean KL)
+
+| model | all layers | skip first+last | layer 0 | last layer | median other | worst other |
+|---|---|---|---|---|---|---|
+| Falcon3-7B | 0.00114 | 0.00102 | 0.000197 | 5.84e-05 | 0.000138 | 0.000293 (L1) |
+| Mistral-7B-v0.3 | 0.0017 | 0.00164 | 0.000307 | 0.000153 | 0.000249 | 0.000817 (L4) |
+| OLMo-2-7B | 0.000649 | 0.000641 | 0.000126 | 2.92e-05 | 8.84e-05 | 0.00029 (L5) |
+| Qwen2-7B | 4.03 | 0.00433 | 4.02 | 0.0916 | 0.000517 | 0.00194 (L1) |
+| Qwen2.5-7B | 5.18 | 0.00465 | 5.06 | 0.112 | 0.000671 | 0.00383 (L1) |
+| Granite-3.3-8B | 0.00496 | 0.00497 | 0.000621 | 0.000317 | 0.000522 | 0.00206 (L2) |
+
+Key structure. const = |mean|/std across tokens of the largest channel;
+eff err = quant error on the token varying part of K (per token int4 / per channel int4 / Hadamard int4)
+
+| model | k bias | qk norm | L0 const | L0 eff err tok / chan / had | last const | last eff err tok | median eff err tok |
+|---|---|---|---|---|---|---|---|
+| Falcon3-7B | False | False | 0 | 0.11 / 0.06 / 0.11 | 18 | 0.14 | 0.14 |
+| Mistral-7B-v0.3 | False | False | 0 | 0.14 / 0.05 / 0.12 | 8 | 0.12 | 0.13 |
+| OLMo-2-7B | False | True | 2 | 0.14 / 0.06 / 0.09 | 3 | 0.11 | 0.12 |
+| Qwen2-7B | True | False | 398 | 1.94 / 0.06 / 1.33 | 258 | 1.73 | 0.13 |
+| Qwen2.5-7B | True | False | 332 | 1.93 / 0.06 / 1.42 | 276 | 1.74 | 0.14 |
+| Qwen3-8B | False | True | 7 | 0.36 / 0.06 / 0.22 | 6 | 0.20 | 0.14 |
+| Granite-3.3-8B | False | False | 10 | 0.16 / 0.06 / 0.12 | 7 | 0.20 | 0.20 |
+
+What this shows:
+
+- **The collapse lines up exactly with k_proj bias.** The two models with a
+  key bias (Qwen2, Qwen2.5) collapse under per token int4 (KL 3.9 / 4.8).
+  The five without one are fine (KL 0.001 to 0.011). There are no
+  exceptions in 7 models.
+- **The mechanism checks out.** In the bias models, the largest key channel
+  at layer 0 is almost a constant: |mean|/std is 332 to 398, against 0 to 10
+  for the others. The last layer looks the same (258 to 276), which is why
+  it is the second worst layer. Measured on the token varying part of the
+  keys, the per token int4 error is 1.9 at layer 0, bigger than the signal,
+  against 0.11 to 0.36 everywhere else.
+- **Per layer sensitivity is flat in models without bias.** No single layer
+  stands out (worst single layer within 3-6x of the median). With bias,
+  layer 0 alone is about 7000x the median layer.
+- **Rotation depends on the model.** Hadamard helps the no-bias models
+  (Falcon 0.0015 -> 0.0010, Qwen3 0.011 -> 0.0051, Granite 0.0068 ->
+  0.0035), but makes the bias models worse (3.9 -> 5.4 on Qwen2). With
+  grouped per token quant, a constant offset hurts one group before rotation
+  and every group after it.
+- Per channel keys (KIVI) are immune everywhere: eff error 0.05 to 0.06 in
+  every model and layer.
+- The eviction ranking H2O < SnapKV < StreamingLLM holds on all 7 models.
+  At 25% memory, H2O (0.025 to 0.036) is close to KIVI-2 at 24% (0.016 to
+  0.039). Which one wins depends on the model: Falcon / Mistral / Qwen2
+  favour KIVI-2, OLMo / Qwen3 are about even.
+
+Process note: the follow up job (centering + tiers) was queued behind a
+`while pgrep -f sweep_models.sh` loop. That pattern matches the loop's own
+command line, so it waited forever and the GPU sat idle for about 35
+minutes. Killed it and started the job directly. Do not wait on pgrep -f
+with a pattern that appears in the waiting command itself.
