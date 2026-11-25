@@ -40,6 +40,10 @@ ap.add_argument("--no-compile", action="store_true")
 args = ap.parse_args()
 
 print = functools.partial(print, flush=True)  # noqa: A001
+# one compiled decode per (codec, shape); the default limit of 8 recompiles
+# would silently fall back to eager for the later shapes
+torch._dynamo.config.cache_size_limit = 256
+torch._dynamo.config.accumulated_cache_size_limit = 4096
 dev = "cuda"
 
 

@@ -56,6 +56,10 @@ ap.add_argument("--tag", default="")
 args = ap.parse_args()
 
 print = functools.partial(print, flush=True)  # noqa: A001
+# one compiled decode per (codec, shape); the default limit of 8 recompiles
+# would silently fall back to eager for the later shapes
+torch._dynamo.config.cache_size_limit = 256
+torch._dynamo.config.accumulated_cache_size_limit = 4096
 dev = "cuda"
 torch.manual_seed(0)
 model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16).to(dev).eval()
@@ -190,7 +194,8 @@ for ctx in args.contexts:
                         logits["x"] = resume(model, restorer, src, suf, ctx, pipelined=(mode == "pipelined"))
                         logits["tok"] = int(logits["x"].argmax())
 
-                    s = bench(go, W, R)
+                    # dst is NaN before every run, so reading K/V too early cannot go unnoticed
+                    s = bench(go, W, R, before=restorer.poison)
                     err = (logits["x"] - ref[T]).abs().max().item()
                     res[mode] = (s, logits["x"])
                     rows.append({
@@ -199,11 +204,12 @@ for ctx in args.contexts:
                         "top1_match": int(logits["x"].argmax()) == int(ref[T].argmax()),
                     })
                     line += f" | T{T} {mode} {s['median']:7.1f} (err {err:.3g})"
-                # the pipelined result must be the same computation as serial
-                same = torch.equal(res["serial"][1], res["pipelined"][1])
-                rows[-1]["pipelined_equals_serial"] = same
-                if not same:
-                    line += " PIPELINE MISMATCH"
+                                # not always bit equal: the forward itself is not bit repeatable
+                # for some caches (scripts/check_pipeline.py), so keep the diff
+                d = (res["serial"][1] - res["pipelined"][1]).abs().max().item()
+                rows[-1]["pipelined_vs_serial_max_diff"] = d
+                if not (d < 1.0):  # NaN or a real difference
+                    line += f" PIPELINE MISMATCH {d}"
             print(line)
         if args.buffered_check and paths and not variant:
             # the old way: buffered read after fadvise(DONTNEED), and warm

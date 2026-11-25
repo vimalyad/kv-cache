@@ -129,6 +129,12 @@ class Restorer:
         self.ready = [threading.Event() for _ in range(self.n)]
         self.error = None
 
+    def poison(self):
+        """Fill the destination with NaN, so a layer that reads its K/V
+        before the restore landed shows up as NaN logits."""
+        for t in self.k + self.v:
+            t.fill_(float("nan"))
+
     def set_codec(self, codec, decode_fn=None):
         self.codec = codec
         self.decode_fn = decode_fn or codec.decode

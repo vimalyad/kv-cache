@@ -13,6 +13,9 @@ PY="uv run python" bash scripts/disk_bench.sh "$DIR" 8192
 echo "=== decode cost"
 uv run python scripts/tier_decode.py --tokens 2048 8192 32768 || echo "FAILED decode"
 
+echo "=== pipeline check"
+uv run python scripts/check_pipeline.py --ctx 8192 || echo "FAILED check"
+
 for m in Qwen/Qwen3-8B Qwen/Qwen2.5-1.5B Qwen/Qwen2.5-0.5B; do
   echo "=== ttft $m"
   uv run python scripts/tier_ttft.py --model "$m" --contexts $CTX --suffix 1 512 \
