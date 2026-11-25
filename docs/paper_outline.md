@@ -45,6 +45,12 @@ quantization, eviction and tiered caches*
    the question is at the end, reversing the plain-text KL ranking. KL
    ranks QA damage well (Spearman ~0.85) and retrieval poorly (~0.6), so
    KL plus flips plus one retrieval task is the minimum honest report.
+8. Low rank: keys are low rank, values are not. With sinks kept exact and
+   pre-RoPE centered PCA, low rank + 4 bit latents is the best point near
+   0.2 memory (about 2x lower KL than KIVI-2). The same k_proj bias that
+   breaks int4 also breaks low rank 4 bit latents. PyramidKV loses to
+   uniform budgets on continuation; merging and decode-time eviction give
+   at most 15%.
 
 ## Sections
 
@@ -63,7 +69,6 @@ quantization, eviction and tiered caches*
 ## Still to do for a full paper
 
 - Llama-3.1-8B once the HF license is accepted
-- Decode time eviction and PyramidKV
-- Low rank (Palu style)
+- PyramidKV and low rank on QA / needle (only continuation so far)
 - Proper statistics: confidence intervals over samples (bootstrap) for every
   table

@@ -505,3 +505,27 @@ model answers greedily.
 Correction: `Qwen/Qwen3-8B` is the post-trained hybrid checkpoint, not a
 base model (that would be Qwen3-8B-Base). The earlier entries called it
 base. The numbers are unchanged, only the label was wrong.
+
+## 2026-11-26: low rank, PyramidKV, merging, decode time eviction (details in docs/findings/methods.md)
+
+Qwen2.5-7B, Qwen3-8B, Mistral-7B-v0.3, PG-19 at 2k and 8k, same KL harness.
+
+- **Low rank needs the sinks kept exact.** Keeping the first 4 tokens exact
+  cuts KL 2-9x. Mistral also has secondary sinks (the first "." or ","
+  and the first newline, positions 4-18); keeping the 16 most attended
+  tokens exact fixes the rest (0.198 -> 0.010).
+- **Keys are much more low rank than values,** the opposite of
+  quantization: K at 50% rank costs KL 0.002-0.009, V at 50% costs
+  0.022-0.052. Fitting the basis before RoPE matters (3.6-6x better at 8k).
+- **Around 0.2 memory, low rank + 4 bit latents is the best point we
+  have:** about 2x lower KL than KIVI-2 on all three models. Above about
+  0.3 memory, plain 4 bit (KIVI-4) still wins easily. The k_proj bias
+  shows up again: on Qwen2.5, 4 bit latents of plain PCA collapse (0.59)
+  until centered or rotated.
+- **PyramidKV (less budget in upper layers) is worse than a uniform budget
+  in every cell here,** by 15-130%. The inverted pyramid helps Qwen2.5 by
+  7-10%. Not tested on QA, which is what it was designed for.
+- **Refinements are small next to the choice of family.** Merging near
+  duplicate tokens with a log(n) bias beats dropping them in all 12 cells
+  (3-16%). Eviction during decoding beats prefill-only eviction at equal
+  memory only when the generated text is long relative to the budget.
