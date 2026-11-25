@@ -56,7 +56,13 @@ def resolve(spec: str, ctx_len: int) -> Method:
     m = parse(spec)
     b = m.params.get("budget")
     if isinstance(b, float) and b < 1:
-        m.params = {**m.params, "budget": max(1, int(round(b * ctx_len)))}
+        b = max(2, int(round(b * ctx_len)))
+        m.params = {**m.params, "budget": b}
+        # SnapKV keeps its observation window on top of the selected tokens,
+        # so on short prompts (MMLU at 12.5%) the window can be as big as the
+        # whole budget. Shrink it to half the budget there.
+        if m.name.startswith("snapkv") and b < 2 * m.params.get("window", 32):
+            m.params["window"] = b // 2
         m.name = spec
     return m
 

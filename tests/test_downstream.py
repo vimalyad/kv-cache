@@ -100,3 +100,9 @@ def test_mc_flip_accounting():
     assert s["x"]["acc"] == 0.5
     assert s["x"]["flip_rate"] == 0.5  # q0 right->wrong, q1 wrong->right
     assert s["x"]["changed"] == 0.75
+
+
+def test_snapkv_window_shrinks_on_short_prompts():
+    m = common.resolve("snapkv:budget=0.125", 200)
+    assert m.params["budget"] == 25 and m.params["window"] == 12
+    assert common.resolve("snapkv:budget=0.25", 8000).params.get("window", 32) == 32
