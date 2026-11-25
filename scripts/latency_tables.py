@@ -107,3 +107,20 @@ for f in args.files:
                if r.get("pipelined_vs_serial_max_diff", 0) != r.get("pipelined_vs_serial_max_diff", 0)
                or r.get("pipelined_vs_serial_max_diff", 0) >= 1.0]
         print(f"pipelined vs serial mismatches >= 1.0 or NaN: {bad or 'none'}\n")
+
+    # break even: from which context on is the best restore mode faster than
+    # recompute (and stays faster at every longer context we measured)?
+    for T in sorted({r["suffix"] for r in rows if r["kind"] == "ttft"}):
+        rec = {r["ctx"]: med(r["ms"]) for r in rows if r["kind"] == "recompute" and r["suffix"] == T}
+        best = defaultdict(dict)
+        for r in rows:
+            if r["kind"] == "ttft" and r["suffix"] == T:
+                k = (r["tier"], r["codec"])
+                best[k][r["ctx"]] = min(best[k].get(r["ctx"], 1e18), med(r["ms"]))
+        out = []
+        for k in sorted(best, key=lambda k: (k[0] != "cpu", k[1])):
+            ctxs = sorted(best[k])
+            be = next((c for i, c in enumerate(ctxs) if all(best[k][d] < 0.95 * rec[d] for d in ctxs[i:])), None)
+            out.append([f"{k[0]} {k[1]}", be or "never", " ".join(f"{rec[c] / best[k][c]:.1f}" for c in ctxs)])
+        print(f"### Break even, {T} new token(s), best of the modes: first ctx from which restore stays >5% faster\n")
+        table(["tier codec", "break even ctx", "recompute / restore at " + ", ".join(str(c) for c in sorted(rec))], out)
