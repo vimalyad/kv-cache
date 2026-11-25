@@ -75,7 +75,7 @@ BASE = [
     ("int4 centered", "quant:bits=4,group=32,center=1"),
     ("KIVI-2", "kivi:bits=2,group=32,residual=128"),
 ]
-LR = "pc=1,sinks=4"
+LR = "sinks=4"
 
 
 def main_table():
@@ -120,24 +120,29 @@ def main_table():
 
 def lowrank():
     rows = load("kl", 64)
+    U, C = "sinks=4", "pc=1,sinks=4"
     methods = [
-        ("50%, uniform, no sinks", "lowrank:kr=0.5,vr=0.5"),
-        ("50%, uniform", "lowrank:kr=0.5,vr=0.5,sinks=4"),
-        ("50%, uniform, post-RoPE", "lowrank:kr=0.5,vr=0.5,rope=post,sinks=4"),
-        ("50%, uniform, centered", f"lowrank:kr=0.5,vr=0.5,{LR}"),
-        ("50%, energy alloc (K, V separate)", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=energy"),
-        ("50%, joint alloc", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint"),
-        ("50%, joint alloc, post-RoPE", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,rope=post"),
-        ("50%, joint alloc, per head (group=1)", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,group=1"),
-        ("K 50%, V full", f"lowrank:kr=0.5,vr=1,{LR}"),
-        ("K full, V 50%", f"lowrank:kr=1,vr=0.5,{LR}"),
-        ("K 25%, V full", f"lowrank:kr=0.25,vr=1,{LR}"),
-        ("K full, V 25%", f"lowrank:kr=1,vr=0.25,{LR}"),
-        ("25%, uniform", f"lowrank:kr=0.25,vr=0.25,{LR}"),
-        ("25%, joint alloc", f"lowrank:kr=0.25,vr=0.25,{LR},alloc=joint"),
-        ("50% joint + 4 bit latent", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,bits=4"),
-        ("50% joint + 4 bit latent, Hadamard", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,bits=4,had=1"),
-        ("25% joint + 4 bit latent", f"lowrank:kr=0.25,vr=0.25,{LR},alloc=joint,bits=4"),
+        ("50%, uniform, no exact sinks", "lowrank:kr=0.5,vr=0.5"),
+        ("50%, uniform", f"lowrank:kr=0.5,vr=0.5,{U}"),
+        ("50%, uniform, post-RoPE", f"lowrank:kr=0.5,vr=0.5,{U},rope=post"),
+        ("50%, uniform, centered PCA", f"lowrank:kr=0.5,vr=0.5,{C}"),
+        ("50%, energy alloc (K, V separate)", f"lowrank:kr=0.5,vr=0.5,{U},alloc=energy"),
+        ("50%, joint alloc", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint"),
+        ("50%, joint alloc, centered PCA", f"lowrank:kr=0.5,vr=0.5,{C},alloc=joint"),
+        ("50%, joint alloc, post-RoPE", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint,rope=post"),
+        ("50%, joint alloc, per head (group=1)", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint,group=1"),
+        ("K 50%, V full", f"lowrank:kr=0.5,vr=1,{U}"),
+        ("K full, V 50%", f"lowrank:kr=1,vr=0.5,{U}"),
+        ("K 25%, V full", f"lowrank:kr=0.25,vr=1,{U}"),
+        ("K full, V 25%", f"lowrank:kr=1,vr=0.25,{U}"),
+        ("25%, uniform", f"lowrank:kr=0.25,vr=0.25,{U}"),
+        ("25%, joint alloc", f"lowrank:kr=0.25,vr=0.25,{U},alloc=joint"),
+        ("25%, joint alloc, centered PCA", f"lowrank:kr=0.25,vr=0.25,{C},alloc=joint"),
+        ("50% joint + 4 bit latent", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint,bits=4"),
+        ("50% joint + 4 bit latent, Hadamard", f"lowrank:kr=0.5,vr=0.5,{U},alloc=joint,bits=4,had=1"),
+        ("50% joint centered + 4 bit latent", f"lowrank:kr=0.5,vr=0.5,{C},alloc=joint,bits=4"),
+        ("25% joint + 4 bit latent", f"lowrank:kr=0.25,vr=0.25,{U},alloc=joint,bits=4"),
+        ("25% joint centered + 4 bit latent", f"lowrank:kr=0.25,vr=0.25,{C},alloc=joint,bits=4"),
     ] + BASE
     detail(methods, rows, extra=("mem w/o basis", lambda r: f"{r['kv_bytes_ratio_nobasis']:.3f}" if "kv_bytes_ratio_nobasis" in r else ""))
 
@@ -151,9 +156,13 @@ def pyramid():
             (f"PyramidKV {p}, beta=1 (must equal SnapKV)", f"pyramid:budget={b},beta=1"),
             (f"PyramidKV {p}, beta=2", f"pyramid:budget={b},beta=2"),
             (f"PyramidKV {p}, beta=20", f"pyramid:budget={b},beta=20"),
+            (f"inverted, beta=0.8 {p}", f"pyramid:budget={b},beta=0.8"),
+            (f"inverted, beta=0.667 {p}", f"pyramid:budget={b},beta=0.667"),
             (f"H2O {p}", f"h2o:budget={b}"),
             (f"Pyramid + H2O select {p}, beta=2", f"pyramid:budget={b},select=h2o,beta=2"),
             (f"Pyramid + H2O select {p}, beta=20", f"pyramid:budget={b},select=h2o,beta=20"),
+            (f"inverted + H2O select, beta=0.8 {p}", f"pyramid:budget={b},select=h2o,beta=0.8"),
+            (f"inverted + H2O select, beta=0.667 {p}", f"pyramid:budget={b},select=h2o,beta=0.667"),
         ]
     detail(methods, rows)
 
