@@ -1,0 +1,61 @@
+{
+ "meta": {
+  "model": "Qwen/Qwen3-8B",
+  "gpu": "NVIDIA H100 80GB HBM3",
+  "host": "8ade43d5-79e3-49cf-8100-0ce74ae56063",
+  "block": 64,
+  "batched": true
+ },
+ "rows": [
+  {
+   "ctx": 32768,
+   "kind": "recompute",
+   "ms": 1606.602787040174,
+   "bytes": 4831838208
+  },
+  {
+   "ctx": 32768,
+   "codec": "bf16",
+   "bytes": 4831838208,
+   "ratio": 1.0,
+   "encode_ms": 0.01608487218618393,
+   "to_cpu_ms": 2544.089602306485,
+   "restore_cpu_ms": 84.18821077793837,
+   "save_disk_ms": 6466.11650288105,
+   "restore_disk_ms": 6069.7690369561315
+  },
+  {
+   "ctx": 32768,
+   "codec": "int8",
+   "bytes": 2491416576,
+   "ratio": 0.515625,
+   "encode_ms": 54.277040995657444,
+   "to_cpu_ms": 1285.479798913002,
+   "restore_cpu_ms": 73.022217489779,
+   "save_disk_ms": 3776.8842708319426,
+   "restore_disk_ms": 3121.47659342736
+  },
+  {
+   "ctx": 32768,
+   "codec": "kivi4",
+   "bytes": 1434451968,
+   "ratio": 0.296875,
+   "encode_ms": 79.90876119583845,
+   "to_cpu_ms": 754.1364571079612,
+   "restore_cpu_ms": 65.10322261601686,
+   "save_disk_ms": 2589.057721197605,
+   "restore_disk_ms": 1435.7576770707965
+  },
+  {
+   "ctx": 32768,
+   "codec": "kivi2",
+   "bytes": 830472192,
+   "ratio": 0.171875,
+   "encode_ms": 78.19126546382904,
+   "to_cpu_ms": 447.8919003158808,
+   "restore_cpu_ms": 56.513906456530094,
+   "save_disk_ms": 1561.461690813303,
+   "restore_disk_ms": 926.3133965432644
+  }
+ ]
+}
