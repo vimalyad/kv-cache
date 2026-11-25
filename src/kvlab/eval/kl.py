@@ -1,0 +1,169 @@
+"""Teacher forced KL evaluation of KV cache methods.
+
+For each sample: prefill `context` tokens with a normal cache, then score the
+next `cont` tokens twice, once on the untouched cache (baseline) and once on
+the cache after a method was applied. Compare the two sets of logits.
+
+    python -m kvlab.eval.kl --model Qwen/Qwen2.5-0.5B --methods int8 kivi2 streaming:budget=256
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import platform
+import subprocess
+import time
+from pathlib import Path
+
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from kvlab.caches.methods import parse
+from kvlab.metrics.divergence import summarize, token_kl
+
+
+def pick_device(name: str | None) -> str:
+    if name:
+        return name
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def load_text(dataset: str) -> str:
+    from datasets import load_dataset
+
+    if dataset == "wikitext":
+        ds = load_dataset("Salesforce/wikitext", "wikitext-103-raw-v1", split="test")
+        return "".join(ds["text"])
+    if dataset == "pg19":
+        ds = load_dataset("emozilla/pg19-test", split="test")
+        return "\n\n".join(ds["text"][:20])
+    raise ValueError(dataset)
+
+
+def make_samples(tok, text: str, length: int, n: int) -> torch.Tensor:
+    ids = tok(text, return_tensors="pt").input_ids[0]
+    n = min(n, len(ids) // length)
+    return ids[: n * length].view(n, length)
+
+
+@torch.no_grad()
+def run_method(model, cache, method, cont_ids, ctx_len, device):
+    """Apply `method` to a copy of `cache` and return logits for `cont_ids`."""
+    cache = copy.deepcopy(cache)
+    kv_len = ctx_len
+    nbytes = 0.0
+    for i, layer in enumerate(cache.layers):
+        k, v, idx = method.apply(i, layer.keys, layer.values, {"ctx_len": ctx_len})
+        layer.keys, layer.values = k, v
+        nbytes += method.bytes_per_layer(k, v)
+        kv_len = k.shape[-2]
+    T = cont_ids.shape[-1]
+    pos = torch.arange(ctx_len, ctx_len + T, device=device).unsqueeze(0)
+    mask = torch.ones(1, kv_len + T, dtype=torch.long, device=device)
+    out = model(
+        input_ids=cont_ids,
+        cache=cache,
+        position_ids=pos,
+        cache_position=torch.arange(kv_len, kv_len + T, device=device),
+        attention_mask=mask,
+        use_cache=True,
+    )
+    return out.logits[0], nbytes, kv_len
+
+
+def git_commit() -> str:
+    try:
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+    except Exception:
+        return "unknown"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B")
+    ap.add_argument("--methods", nargs="+", default=["identity", "int8", "int4", "kivi2"])
+    ap.add_argument("--dataset", default="wikitext")
+    ap.add_argument("--context", type=int, default=1024)
+    ap.add_argument("--cont", type=int, default=256)
+    ap.add_argument("--samples", type=int, default=8)
+    ap.add_argument("--dtype", default="bfloat16")
+    ap.add_argument("--device", default=None)
+    ap.add_argument("--out", default="results")
+    args = ap.parse_args(argv)
+
+    device = pick_device(args.device)
+    dtype = getattr(torch, args.dtype)
+    tok = AutoTokenizer.from_pretrained(args.model)
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype).to(device).eval()
+
+    methods = [parse(m) for m in args.methods]
+    samples = make_samples(tok, load_text(args.dataset), args.context + args.cont + 1, args.samples)
+
+    acc = {m.name: {"base": [], "test": [], "kl": [], "bytes": 0.0, "kv_len": 0} for m in methods}
+    labels_all = []
+    full_bytes = 0.0
+    t0 = time.time()
+    for s in samples:
+        s = s.to(device).unsqueeze(0)
+        ctx = s[:, : args.context]
+        cont = s[:, args.context : args.context + args.cont]
+        labels_all.append(s[0, args.context + 1 : args.context + args.cont + 1])
+
+        with torch.no_grad():
+            pre = model(input_ids=ctx, use_cache=True)
+        cache = pre.cache
+        full_bytes = sum((l.keys.numel() + l.values.numel()) * l.keys.element_size() for l in cache.layers)
+
+        base, _, _ = run_method(model, cache, parse("identity"), cont, args.context, device)
+        for m in methods:
+            test, nb, kv_len = run_method(model, cache, m, cont, args.context, device)
+            a = acc[m.name]
+            a["base"].append(base.float().cpu())
+            a["test"].append(test.float().cpu())
+            a["kl"].append(token_kl(base, test).cpu())
+            a["bytes"], a["kv_len"] = nb, kv_len
+
+    labels = torch.cat(labels_all).cpu()
+    results = []
+    for m in methods:
+        a = acc[m.name]
+        kl = torch.cat(a["kl"])
+        row = {"method": m.name, **summarize(kl, torch.cat(a["base"]), torch.cat(a["test"]), labels)}
+        row["kv_bytes_ratio"] = a["bytes"] / full_bytes
+        row["kv_len"] = a["kv_len"]
+        # mean KL as a function of position in the continuation
+        row["kl_by_pos"] = torch.stack(a["kl"]).mean(0).tolist()
+        results.append(row)
+        print(
+            f"{m.name:40s} kl_mean={row['kl_mean']:.5f} p99={row['kl_p99']:.4f} "
+            f"max={row['kl_max']:.3f} top1={row['top1_agree']:.4f} "
+            f"ppl {row['ppl_base']:.3f}->{row['ppl_test']:.3f} mem={row['kv_bytes_ratio']:.3f}"
+        )
+
+    meta = {
+        "model": args.model,
+        "dataset": args.dataset,
+        "context": args.context,
+        "cont": args.cont,
+        "samples": len(samples),
+        "dtype": args.dtype,
+        "device": device,
+        "gpu": torch.cuda.get_device_name() if device == "cuda" else platform.processor(),
+        "commit": git_commit(),
+        "seconds": round(time.time() - t0, 1),
+    }
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    name = f"kl_{args.model.split('/')[-1]}_{args.dataset}_c{args.context}_{int(time.time())}.json"
+    (out / name).write_text(json.dumps({"meta": meta, "results": results}, indent=1))
+    print(f"wrote {out / name}")
+
+
+if __name__ == "__main__":
+    main()
