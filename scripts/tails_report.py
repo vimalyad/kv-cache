@@ -298,7 +298,11 @@ def main():
 
     for path in sys.argv[1:]:
         m, ids, F, base, meth = load(path)
-        tag = f"{m['model'].split('/')[-1]}_c{m['context']}"
+        # results/raw/<group>/tails_X.pt -> tails_<group>_X so control runs
+        # do not overwrite the main summary
+        p = Path(path)
+        group = "" if p.parent.name == "raw" else p.parent.name + "_"
+        tag = group + p.stem.removeprefix("tails_")
         tok = AutoTokenizer.from_pretrained(m["model"])
         out = summary(m, ids, F, base, meth, tok)
         out["_meta"] = m

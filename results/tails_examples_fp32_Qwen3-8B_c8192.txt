@@ -1,0 +1,109 @@
+==== quant:bits=8   (top 12 tokens by KL)
+-- sample 2 t=26 KL=3.25 label='      ' base: ' *' p=0.836 H=0.60 | method: '      ' p=0.741 p(base top1)=1.32e-02 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 2 t=12 KL=0.00 label=' time' base: ' time' p=0.861 H=0.41 | method: ' time' p=0.882 p(base top1)=8.82e-01 | match_len=2 dist=1005 copy_hit=False
+   context: ... the Galena house, two small frame structures on\nRobert near Third, were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the[[ time]]
+   earlier: ... had been heroically battling with the flames. She\nwas an honored guest at all entertainments with which the firemen\nwere connected, and was always toasted and feasted by the boys at the[[\n]]
+-- sample 0 t=82 KL=0.00 label=' celebration' base: ' first' p=0.205 H=5.10 | method: ' first' p=0.199 p(base top1)=1.99e-01 | match_len=12 dist=4115 copy_hit=False
+   context: ... difficulty." As the Sioux and\nChippewas were hereditary enemies, his closing announcement afforded\nconsiderable amusement to the old inhabitants.\n\n       *       *       *       *       *\n\nThe[[ celebration]]
+   earlier: ... the genuine\nnews and circulated both the bogus and regular, and made fun of the\nMinnesotian for being so easily taken in.\n\n       *       *       *       *       *\n\nThe[[ Pioneer]]
+-- sample 2 t=16 KL=0.00 label=' destruction' base: ' destruction' p=0.242 H=2.50 | method: ' destruction' p=0.256 p(base top1)=2.56e-01 | match_len=1 dist=1215 copy_hit=False
+   context: ..., two small frame structures on\nRobert near Third, were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their[[ destruction]]
+   earlier: ...1,600 per year for the two. The boys of Hope Engine\ncompany did not like the selection of the engineer of the new steamer\nand took the matter so seriously that their[[ organization]]
+-- sample 3 t=225 KL=0.00 label='equal' base: 'as' p=0.184 H=3.87 | method: 'as' p=0.173 p(base top1)=1.73e-01 | match_len=1 dist=21 copy_hit=False
+   context: ...-class printer,\nbut he was also a very clever actor. His portrayal of the character of\nUncle Tom in "Uncle Tom's Cabin," which had quite a run, and was fully\n[[equal]]
+   earlier: ... Paul Times, often assisted in\ntheatrical productions. Mr. Carver was not only a first-class printer,\nbut he was also a very clever actor. His portrayal of the character of\n[[Unc]]
+-- sample 2 t=230 KL=0.00 label='blocks' base: 'h' p=0.250 H=4.26 | method: 'h' p=0.264 p(base top1)=2.64e-01 | match_len=2 dist=3073 copy_hit=False
+   context: ... across Robert street and soon had\nthe immense smouldering mass under control. Thirty-four buildings, the\nlargest number ever destroyed in St. Paul, were in ashes. Of the two\n[[blocks]]
+   earlier: ... the central part of the city, so that an adequate supply of water\ncould be readily obtained. The city fathers concluded to comply with\nthe request of the petitioners and they accordingly purchased two\n[[double]]
+-- sample 1 t=171 KL=0.00 label=' threatened' base: ' county' p=0.307 H=2.35 | method: ' county' p=0.307 p(base top1)=3.07e-01 | match_len=2 dist=230 copy_hit=False
+   context: ... would be crowded with refugees,\nand the people of St. Paul were often called upon to assist in\nforwarding them to their place of destination.\n\nHome guards were organized in almost every village of the[[ threatened]]
+   earlier: .... Paul there was great excitement.\nRelatives and friends of the dead and wounded were outspoken in\ntheir denunciation of the civil and military authorities who were\nresponsible for this great sacrifice of the[[ lives]]
+-- sample 3 t=36 KL=0.00 label=' Man' base: ' People' p=0.158 H=6.32 | method: ' People' p=0.148 p(base top1)=1.48e-01 | match_len=0 dist=-1 copy_hit=False
+   context: .... J.W. Wallack came\nto St. Paul and played a two weeks' engagement. They were the most\nprominent actors who had yet appeared in this part of the country.\n\n"The[[ Man]]
+-- sample 0 t=121 KL=0.00 label=' well' base: 'sembl' p=0.532 H=0.83 | method: 'sembl' p=0.516 p(base top1)=5.16e-01 | match_len=1 dist=589 copy_hit=False
+   context: ...The celebration in St. Paul in honor of the successful laying of the\nAtlantic cable, which took place on the first day of September, 1858,\nwas one of the first as[[ well]]
+   earlier: ... words "Official Paper of the City," and\nit was feared that its malignant attacks upon the state officials,\ndenouncing the issuance of the bonds as fraudulent and illegal, would\nbe construed abroad as[[ reflecting]]
+-- sample 3 t=159 KL=0.00 label=' department' base: 'bers' p=0.181 H=3.24 | method: 'bers' p=0.185 p(base top1)=1.85e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... this theater, and it was at this place that he first produced the\nplay of "Mazeppa," which afterward made him famous. A.M. Carver,\nforeman of the job[[ department]]
+-- sample 1 t=6 KL=0.00 label='\\n' base: ' and' p=0.887 H=0.54 | method: ' and' p=0.892 p(base top1)=8.92e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... Home guards were organized and the bluffs commanding a view\nof the city were nightly patrolled by citizen volunteers. There was no\ntelegraph at that time and rumors of all sorts were flying thick[[\n]]
+-- sample 1 t=21 KL=0.00 label='ou' base: 'dis' p=0.172 H=3.13 | method: 'at' p=0.174 p(base top1)=1.63e-01 | match_len=1 dist=14 copy_hit=False
+   context: ... were nightly patrolled by citizen volunteers. There was no\ntelegraph at that time and rumors of all sorts were flying thick\nand fast. Every courier reaching the city would bring news of fresh\n[[ou]]
+   earlier: ... guards were organized and the bluffs commanding a view\nof the city were nightly patrolled by citizen volunteers. There was no\ntelegraph at that time and rumors of all sorts were flying thick\n[[and]]
+
+==== kivi:bits=4,group=32,residual=128   (top 12 tokens by KL)
+-- sample 2 t=26 KL=0.06 label='      ' base: ' *' p=0.836 H=0.60 | method: ' *' p=0.803 p(base top1)=8.03e-01 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 2 t=44 KL=0.02 label=' most' base: ' New' p=0.397 H=3.63 | method: ' New' p=0.460 p(base top1)=4.60e-01 | match_len=2 dist=1676 copy_hit=False
+   context: ... small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *       *\n\nOn the 16th of March, 1860, the[[ most]]
+   earlier: ...  They could only shriek, shriek,\n  Out of tune."\n\nEvery one turned out when the fire bells rang. Unless the fire was of\nsufficient volume to be readily located, the[[ upt]]
+-- sample 0 t=82 KL=0.02 label=' celebration' base: ' first' p=0.205 H=5.10 | method: ' first' p=0.240 p(base top1)=2.40e-01 | match_len=12 dist=4115 copy_hit=False
+   context: ... difficulty." As the Sioux and\nChippewas were hereditary enemies, his closing announcement afforded\nconsiderable amusement to the old inhabitants.\n\n       *       *       *       *       *\n\nThe[[ celebration]]
+   earlier: ... the genuine\nnews and circulated both the bogus and regular, and made fun of the\nMinnesotian for being so easily taken in.\n\n       *       *       *       *       *\n\nThe[[ Pioneer]]
+-- sample 1 t=171 KL=0.02 label=' threatened' base: ' county' p=0.307 H=2.35 | method: ' county' p=0.303 p(base top1)=3.03e-01 | match_len=2 dist=230 copy_hit=False
+   context: ... would be crowded with refugees,\nand the people of St. Paul were often called upon to assist in\nforwarding them to their place of destination.\n\nHome guards were organized in almost every village of the[[ threatened]]
+   earlier: .... Paul there was great excitement.\nRelatives and friends of the dead and wounded were outspoken in\ntheir denunciation of the civil and military authorities who were\nresponsible for this great sacrifice of the[[ lives]]
+-- sample 2 t=16 KL=0.02 label=' destruction' base: ' destruction' p=0.242 H=2.50 | method: ' construction' p=0.278 p(base top1)=1.91e-01 | match_len=1 dist=1215 copy_hit=False
+   context: ..., two small frame structures on\nRobert near Third, were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their[[ destruction]]
+   earlier: ...1,600 per year for the two. The boys of Hope Engine\ncompany did not like the selection of the engineer of the new steamer\nand took the matter so seriously that their[[ organization]]
+-- sample 3 t=206 KL=0.01 label=' Tom' base: ' Tom' p=0.381 H=3.15 | method: ' Tom' p=0.441 p(base top1)=4.41e-01 | match_len=1 dist=1731 copy_hit=False
+   context: ..., often assisted in\ntheatrical productions. Mr. Carver was not only a first-class printer,\nbut he was also a very clever actor. His portrayal of the character of\nUncle[[ Tom]]
+   earlier: ... most eloquent orators America ever\nproduced. He was spending the summer in Minnesota endeavoring to\nrecover from the effects of an over-indulgence of Kentucky's great\nstaple[[ product]]
+-- sample 1 t=144 KL=0.01 label=' were' base: ' were' p=0.310 H=2.10 | method: ' were' p=0.336 p(base top1)=3.36e-01 | match_len=4 dist=557 copy_hit=False
+   context: ...ful results should the army fail\nto check the savage hordes in their work of devastation and ruin.\n\nEvery boat from the Minnesota river would be crowded with refugees,\nand the people of St. Paul[[ were]]
+   earlier: ... Sixth regiment, under command of Capt. H.P. Grant of St. Paul,\nand seventy members of the Cullen Guards, under the command of Capt.\nJo Anderson, also of St. Paul[[,]]
+-- sample 0 t=112 KL=0.01 label='5' base: '5' p=0.974 H=0.12 | method: '5' p=0.990 p(base top1)=9.90e-01 | match_len=4 dist=258 copy_hit=True
+   context: ... *       *       *       *       *\n\nThe celebration in St. Paul in honor of the successful laying of the\nAtlantic cable, which took place on the first day of September, 18[[5]]
+   earlier: ... and paid 50 per\ncent of their nominal value. Will she ever pay the rest?\n\n       *       *       *       *       *\n\nIn the latter part of May, 18[[5]]
+-- sample 0 t=198 KL=0.01 label=' Victoria' base: ' Victoria' p=0.833 H=0.52 | method: ' Victoria' p=0.874 p(base top1)=8.74e-01 | match_len=1 dist=7248 copy_hit=False
+   context: ..., did\nnot reach St. Paul until two or three days later, as there was no\ntelegraphic communication to the city at that time. As soon as\nmessages had been exchanged between Queen[[ Victoria]]
+   earlier: ... and as they reached the levee it was hardly\npossible to tell which was ahead. One of the passengers on the Gray\nEagle had a copy of the Dubuque Herald containing the Queen[['s]]
+-- sample 0 t=88 KL=0.01 label=' honor' base: ' ' p=0.526 H=1.61 | method: ' ' p=0.564 p(base top1)=5.64e-01 | match_len=1 dist=4 copy_hit=False
+   context: ...\nChippewas were hereditary enemies, his closing announcement afforded\nconsiderable amusement to the old inhabitants.\n\n       *       *       *       *       *\n\nThe celebration in St. Paul in[[ honor]]
+   earlier: ... As the Sioux and\nChippewas were hereditary enemies, his closing announcement afforded\nconsiderable amusement to the old inhabitants.\n\n       *       *       *       *       *\n\nThe celebration in[[ St]]
+-- sample 2 t=84 KL=0.01 label=' truck' base: ' hook' p=0.671 H=1.32 | method: ' hook' p=0.709 p(base top1)=7.09e-01 | match_len=2 dist=3035 copy_hit=False
+   context: ... most destructive fire that had ever\noccurred in St. Paul broke out in a small wooden building on Third\nstreet near Jackson, and though the entire fire department--three\nengines and one[[ truck]]
+   earlier: ... embarrassed, their accounts were\nturned over to the city and they were thereafter under the control of\nthe city fathers. At that time they possessed one truck, hooks and\nladders, and one[[ fire]]
+-- sample 0 t=179 KL=0.01 label='graphic' base: 'graph' p=0.509 H=0.70 | method: 'graphic' p=0.541 p(base top1)=4.58e-01 | match_len=6 dist=2574 copy_hit=True
+   context: ... of the completion of\nthe enterprise, which occurred on the 5th of the previous month, did\nnot reach St. Paul until two or three days later, as there was no\ntele[[graphic]]
+   earlier: ... paper. I had not been at\nwork long before I learned what a "scoop" was. Congress had passed\na bill admitting Minnesota into the Union, but as there was no\ntele[[graphic]]
+
+==== kivi:bits=2,group=32,residual=128   (top 12 tokens by KL)
+-- sample 2 t=26 KL=25.11 label='      ' base: ' *' p=0.836 H=0.60 | method: '      ' p=1.000 p(base top1)=1.35e-12 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 0 t=103 KL=0.49 label=' the' base: ' the' p=0.418 H=1.55 | method: ' the' p=0.769 p(base top1)=7.69e-01 | match_len=1 dist=138 copy_hit=True
+   context: ...considerable amusement to the old inhabitants.\n\n       *       *       *       *       *\n\nThe celebration in St. Paul in honor of the successful laying of the\nAtlantic cable, which took place on[[ the]]
+   earlier: ... or twenty. Eight or\nten Chippewas were killed during the engagement. The daily papers\nsent reporters to the scene of the conflict and they remained in that\nvicinity several days on[[ the]]
+-- sample 0 t=121 KL=0.43 label=' well' base: 'sembl' p=0.532 H=0.83 | method: ' well' p=0.827 p(base top1)=1.39e-01 | match_len=1 dist=589 copy_hit=False
+   context: ...The celebration in St. Paul in honor of the successful laying of the\nAtlantic cable, which took place on the first day of September, 1858,\nwas one of the first as[[ well]]
+   earlier: ... words "Official Paper of the City," and\nit was feared that its malignant attacks upon the state officials,\ndenouncing the issuance of the bonds as fraudulent and illegal, would\nbe construed abroad as[[ reflecting]]
+-- sample 3 t=234 KL=0.37 label=' members' base: ' actors' p=0.552 H=1.63 | method: ' actors' p=0.231 p(base top1)=2.31e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... clever actor. His portrayal of the character of\nUncle Tom in "Uncle Tom's Cabin," which had quite a run, and was fully\nequal to any later production by full fledged[[ members]]
+-- sample 0 t=107 KL=0.33 label=' September' base: ' July' p=0.532 H=1.08 | method: ' July' p=0.296 p(base top1)=2.96e-01 | match_len=1 dist=13 copy_hit=False
+   context: ... the old inhabitants.\n\n       *       *       *       *       *\n\nThe celebration in St. Paul in honor of the successful laying of the\nAtlantic cable, which took place on the first day of[[ September]]
+   earlier: ... hereditary enemies, his closing announcement afforded\nconsiderable amusement to the old inhabitants.\n\n       *       *       *       *       *\n\nThe celebration in St. Paul in honor of the successful laying of[[ the]]
+-- sample 3 t=232 KL=0.29 label=' fled' base: '-time' p=0.373 H=2.26 | method: '-d' p=0.239 p(base top1)=1.35e-01 | match_len=1 dist=4018 copy_hit=False
+   context: ... a very clever actor. His portrayal of the character of\nUncle Tom in "Uncle Tom's Cabin," which had quite a run, and was fully\nequal to any later production by full[[ fled]]
+   earlier: ... When their performance\nwas about half over the belated brother reached the hall and rushed\nfrantically down the aisle, with carpetbag in hand, leaped upon the\nstage, and in full[[ view]]
+-- sample 2 t=44 KL=0.28 label=' most' base: ' New' p=0.397 H=3.63 | method: ' New' p=0.196 p(base top1)=1.96e-01 | match_len=2 dist=1676 copy_hit=False
+   context: ... small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *       *\n\nOn the 16th of March, 1860, the[[ most]]
+   earlier: ...  They could only shriek, shriek,\n  Out of tune."\n\nEvery one turned out when the fire bells rang. Unless the fire was of\nsufficient volume to be readily located, the[[ upt]]
+-- sample 2 t=84 KL=0.24 label=' truck' base: ' hook' p=0.671 H=1.32 | method: ' hook' p=0.869 p(base top1)=8.69e-01 | match_len=2 dist=3035 copy_hit=False
+   context: ... most destructive fire that had ever\noccurred in St. Paul broke out in a small wooden building on Third\nstreet near Jackson, and though the entire fire department--three\nengines and one[[ truck]]
+   earlier: ... embarrassed, their accounts were\nturned over to the city and they were thereafter under the control of\nthe city fathers. At that time they possessed one truck, hooks and\nladders, and one[[ fire]]
+-- sample 1 t=219 KL=0.22 label=' newspapers' base: ' papers' p=0.658 H=1.50 | method: ' papers' p=0.840 p(base top1)=8.40e-01 | match_len=4 dist=5127 copy_hit=False
+   context: ... the authorities could not furnish arms\nor ammunition and their services would have been of little account\nagainst the well-armed savages in case they had been attacked.\n\nAdvertisements appeared in the St. Paul[[ newspapers]]
+   earlier: ... the\nofficeholders would not much longer contribute toward its support it\nsoon collapsed.\n\nSt. Paul had another paper that is very seldom mentioned in newspaper\nhistory. It was called the St. Paul[[ Weekly]]
+-- sample 2 t=49 KL=0.21 label=' ever' base: ' ever' p=0.594 H=1.30 | method: '\\n' p=0.358 p(base top1)=2.84e-01 | match_len=1 dist=409 copy_hit=False
+   context: ...ized at the time\nof their destruction.\n\n       *       *       *       *       *\n\nOn the 16th of March, 1860, the most destructive fire that had[[ ever]]
+   earlier: ... *       *       *\n\nThe first hotel fire of any importance was that of the Daniels house,\nlocated on Eagle street near Seven Corners, which occurred in 1852.\nThe building had[[ just]]
+-- sample 1 t=171 KL=0.21 label=' threatened' base: ' county' p=0.307 H=2.35 | method: ' state' p=0.378 p(base top1)=2.83e-01 | match_len=2 dist=230 copy_hit=False
+   context: ... would be crowded with refugees,\nand the people of St. Paul were often called upon to assist in\nforwarding them to their place of destination.\n\nHome guards were organized in almost every village of the[[ threatened]]
+   earlier: .... Paul there was great excitement.\nRelatives and friends of the dead and wounded were outspoken in\ntheir denunciation of the civil and military authorities who were\nresponsible for this great sacrifice of the[[ lives]]
+-- sample 2 t=119 KL=0.20 label=' Robert' base: ' the' p=0.237 H=4.00 | method: ' the' p=0.255 p(base top1)=2.55e-01 | match_len=1 dist=376 copy_hit=False
+   context: ...\nengines and one truck, manned by one hundred men--were promptly on\nhand, the flames rapidly got beyond their reach. Nearly all the\nbuildings on Third street at that time from[[ Robert]]
+   earlier: ...\nsaving the furniture.\n\n       *       *       *       *       *\n\nThe Sintominie hotel on the corner of Sixth and John streets, was the\nsecond hotel to receive a visit from[[ the]]
