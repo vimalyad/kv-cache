@@ -50,7 +50,7 @@ longer contexts. Add H2O, SnapKV, and rotation + quant.
 
 ## 2026-11-25: Phase 1 quantization sweep on 7-8B (H100)
 
-Setup: Qwen2.5-7B and Qwen3-8B (base, bf16), PG-19, 64 samples x 256 scored
+Setup: Qwen2.5-7B (base) and Qwen3-8B (the released hybrid checkpoint, see the 2026-11-26 correction), bf16, PG-19, 64 samples x 256 scored
 tokens (16k tokens per row), contexts 2k and 8k. One H100 80GB on Daytona.
 Raw output: `results/kl_Qwen2.5-7B_pg19_c{2048,8192}_*.json`,
 `results/kl_Qwen3-8B_pg19_c{2048,8192}_*.json`. Each config took under a
@@ -191,7 +191,7 @@ produced after the fix.
 
 ## 2026-11-25: 7 model families, and the constant channel mechanism
 
-Models (all base, bf16): Qwen2-7B, Qwen2.5-7B, Qwen3-8B, Mistral-7B-v0.3,
+Models (base, bf16, except Qwen3-8B which is the post-trained hybrid checkpoint): Qwen2-7B, Qwen2.5-7B, Qwen3-8B, Mistral-7B-v0.3,
 OLMo-2-7B, Falcon3-7B, Granite-3.3-8B. Llama-3.1-8B is still missing (HF
 license not accepted yet). PG-19, 2k context, 64 samples for the main table,
 16 for per layer runs. The tables below are generated with
@@ -476,3 +476,32 @@ Resume time to first token, Qwen3-8B, H100 (pipelined, kivi decode compiled):
   KL > 1 and KL > 5 (and the share of the top 1%) instead, and use a
   random-noise control to tell baseline instability apart from method
   damage.
+
+## 2026-11-26: downstream tasks (details in docs/findings/downstream.md)
+
+Three instruct models (Qwen2.5-7B-Instruct, Qwen3-8B with thinking off,
+Mistral-7B-Instruct-v0.3), on passkey retrieval (4k-32k), three LongBench QA
+sets and 5-shot MMLU. The method is applied to the prompt cache, then the
+model answers greedily.
+
+- **The int4 collapse is a real task failure.** Plain per-token int4 on
+  Qwen2.5-Instruct finds 0 of 120 passkeys and loses 27 F1 on QA (the
+  outputs are garbage). Centered int4 is at baseline on every task. Qwen3
+  and Mistral are fine with plain int4, as the KL said.
+- **MMLU hides it.** The same broken cache loses only 1.6 MMLU points (4%
+  of answers flip). A one-letter multiple-choice score can miss a broken
+  cache that ruins free generation.
+- **SnapKV beats H2O when the question is at the end.** SnapKV finds every
+  passkey at 25% and 12.5% budget, H2O misses most (0.00-0.62). On QA,
+  SnapKV minus H2O is +1.7 F1 [0.6, 2.8] at 25%. This reverses the KL
+  ranking on plain text, where H2O was slightly ahead. H2O keeps the start
+  and the recent window and loses the middle, the same old-token bias we
+  saw with raw score tier placement.
+- **KL predicts QA damage well but retrieval poorly.** Spearman between
+  PG-19 KL and the task drop: 0.81-0.86 for QA, 0.54-0.66 for passkey.
+  Flip rate tracks KL on the answer distribution almost perfectly
+  (0.91-0.97) and catches changes that accuracy hides.
+
+Correction: `Qwen/Qwen3-8B` is the post-trained hybrid checkpoint, not a
+base model (that would be Qwen3-8B-Base). The earlier entries called it
+base. The numbers are unchanged, only the label was wrong.
