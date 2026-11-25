@@ -529,3 +529,36 @@ Qwen2.5-7B, Qwen3-8B, Mistral-7B-v0.3, PG-19 at 2k and 8k, same KL harness.
   duplicate tokens with a log(n) bias beats dropping them in all 12 cells
   (3-16%). Eviction during decoding beats prefill-only eviction at equal
   memory only when the generated text is long relative to the budget.
+
+## 2026-11-26: which results survive confidence intervals (details in docs/findings/stats.md)
+
+Every KL result row now stores per sample numbers, and `scripts/tables.py`
+prints bootstrap CIs (resampling samples, or whole books) and paired A/B
+tests. All 7 models were rerun at 128 samples on PG-19, WikiText-103 and
+code.
+
+- **The old PG-19 samples came from only 3 books.** The harness took the
+  first N chunks of the text. `--spread` now spreads samples over all 20
+  books. The verdicts hardly changed, but the CIs are now by book.
+- **What holds:** the k_proj bias collapse and the centering fix (on every
+  dataset), the Qwen2.5 per layer picture (layer 0 is 98%), H2O and SnapKV
+  beating StreamingLLM, Hadamard + centering beating centering alone (21 of
+  21 cells), KIVI-2 beating centered int2, and the 8k eviction ranking.
+- **Corrections to earlier entries:**
+  - H2O < SnapKV holds on 6 of 7 models; on Granite they are tied.
+  - "Mistral favours KIVI-2 over H2O" is a tie, and with top-1 agreement
+    instead of KL the winner flips toward H2O on most models. The
+    winner depends on the metric.
+  - Centering is not neutral on models without the bias: it is 1.1-3.5x
+    worse on Mistral, Qwen3 and Granite. Only use it where the constant
+    channel exists.
+  - Hadamard + centering is not the best int4 everywhere: plain Hadamard
+    is 1.6-3.6x better on Mistral and Granite.
+  - On Qwen3, layer 0 is not significantly more sensitive than layer 5.
+  - At 8k on Qwen3, H2O is significantly better than KIVI-2 (1.2x) with
+    spread samples.
+- **Perplexity is blind here:** the PPL change CI includes 0 for int8 on 6
+  of 7 models and KIVI-4 on 5 of 7, while KL is clearly above 0.
+- Quantization CIs are tight (about 3-5%); eviction CIs are 3-4x wider.
+- Not yet rechecked with CIs: the tier table (score_norm vs recency
+  10-25% needs a paired test) and latency.

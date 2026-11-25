@@ -22,12 +22,13 @@ quantization, eviction and tiered caches*
    - Per channel keys (KIVI) are immune.
    - Centering (subtract the per channel mean, which costs almost nothing) is
      the direct fix: Qwen2.5-7B int4 4.84 -> 0.0034 at the same memory, and
-     Hadamard + centering 0.0022. Hadamard + centering is the safest int4
-     recipe across all 7 families.
+     Hadamard + centering 0.0022. But centering hurts models without the
+     bias (1.1-3.5x), so the recipe is: center where a constant channel
+     exists (cheap to detect), Hadamard elsewhere.
    - Keeping the first and last layers in bf16 also works (900x lower KL for
      5% more memory).
-5. Eviction: H2O < SnapKV < StreamingLLM on continuation KL, consistent across
-   models and context lengths. Every eviction method has a heavy tail (max KL
+5. Eviction: H2O <= SnapKV < StreamingLLM on continuation KL (H2O
+   significantly ahead on 6 of 7 models, tied on Granite). Every eviction method has a heavy tail (max KL
    10-28).
 6. Tiered caches: placement decides quality, not just latency.
    - Uniform 4 bit beats bf16/4/2 bit precision chains at the same memory
@@ -63,6 +64,10 @@ quantization, eviction and tiered caches*
 7. Tiered KV chains: quality vs memory vs restore latency
 8. Do cheap metrics predict downstream ones (flips, needle, LongBench)
 9. Related work (docs/literature.md)
+Every claim in the paper should cite a bootstrap CI by book
+(scripts/tables.py sig). Perplexity deltas are not significant for 4 bit
+methods, which is itself a point for the intro.
+
 10. Limitations: 7-8B models only, one prompt format per task, teacher forced continuation, no
     fused kernels (latency of the quantized attention itself not measured)
 
@@ -70,5 +75,6 @@ quantization, eviction and tiered caches*
 
 - Llama-3.1-8B once the HF license is accepted
 - PyramidKV and low rank on QA / needle (only continuation so far)
-- Proper statistics: confidence intervals over samples (bootstrap) for every
-  table
+- CIs for the tier table and a paired test for score_norm vs recency
+- A detector for the constant key channel, so centering is switched on
+  only where it helps
