@@ -216,3 +216,18 @@ def test_inverted_pyramid_grows_with_depth():
     from kvlab.caches.pyramid import pyramid_budgets
     b = pyramid_budgets(512, 32, 28, 0.667, 2048)
     assert b[0] < b[-1] and abs(sum(b) / 28 - 480) < 10
+
+
+def test_lowrank_exact_tokens_follow_attention():
+    model = _model()
+    ids = torch.randint(0, 128, (1, 50))
+    cache, sc = _prefill_scores(model, ids, 40)
+    calib = torch.randint(0, 128, (4, 64))
+    m = parse("lowrank:kr=0.25,vr=0.25,sinks=2,exact=3")
+    assert m.needs_scores and m.needs_acc
+    m.calibrate(model, calib, "cpu")
+    L = cache.layers[1]
+    _, v2, _ = m.apply(1, L.keys, L.values, {"acc": sc["acc"]})
+    top = sc["acc"][1][0].sum(0).topk(3).indices
+    assert torch.equal(v2[:, :, top], L.values[:, :, top])
+    assert torch.equal(v2[:, :, :2], L.values[:, :, :2])

@@ -83,9 +83,10 @@ def main_table():
     rows = load("kl", 64)
     methods = BASE + [
         ("low rank 50%, joint alloc", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint"),
-        ("low rank 50% joint + 4 bit", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,bits=4"),
-        ("low rank 25%, joint alloc", f"lowrank:kr=0.25,vr=0.25,{LR},alloc=joint"),
-        ("low rank 25% joint + 4 bit", f"lowrank:kr=0.25,vr=0.25,{LR},alloc=joint,bits=4"),
+        ("low rank 50%, joint alloc, centered PCA", f"lowrank:kr=0.5,vr=0.5,pc=1,{LR},alloc=joint"),
+        ("low rank 50% joint + 4 bit (Hadamard)", f"lowrank:kr=0.5,vr=0.5,{LR},alloc=joint,bits=4,had=1"),
+        ("low rank 50% joint centered + 4 bit", f"lowrank:kr=0.5,vr=0.5,pc=1,{LR},alloc=joint,bits=4"),
+        ("low rank 25%, uniform", f"lowrank:kr=0.25,vr=0.25,{LR}"),
         ("StreamingLLM 25%", "streaming:budget=B25,sinks=4"),
         ("SnapKV 25%", "snapkv:budget=B25,window=32"),
         ("PyramidKV 25%", "pyramid:budget=B25,beta=20"),
@@ -103,18 +104,21 @@ def main_table():
         print("|---|---|" + "---|" * len(MODELS))
         for label, spec in methods:
             s = sub(spec, ctx)
-            cells, mem = [], ""
+            cells, mems, nob = [], [], []
             for model in MODELS:
                 hit = rows.get((model, ctx, s))
                 if not hit:
                     cells.append("-")
                     continue
                 r = hit[0]
-                if not mem:
-                    mem = f"{r['kv_bytes_ratio']:.2f}"
-                    if "kv_bytes_ratio_nobasis" in r:
-                        mem += f" ({r['kv_bytes_ratio_nobasis']:.2f})"
+                mems.append(r["kv_bytes_ratio"])
+                if "kv_bytes_ratio_nobasis" in r:
+                    nob.append(r["kv_bytes_ratio_nobasis"])
                 cells.append(f"{fmt(r['kl_mean'])} ({r['top1_agree']:.2f})")
+            rng = lambda xs: f"{min(xs):.2f}" if max(xs) - min(xs) < 0.005 else f"{min(xs):.2f}-{max(xs):.2f}"
+            mem = rng(mems) if mems else ""
+            if nob:
+                mem += f" ({rng(nob)})"
             print(f"| {label} | {mem} | " + " | ".join(cells) + " |")
 
 

@@ -33,6 +33,8 @@ Spec: lowrank:kr=0.5,vr=0.5,group=4,rope=pre,alloc=uniform,bits=16
   rotates each group of 32 latent dims with a Hadamard matrix first.
 - sinks=n: keep the first n tokens exact (they are attention sinks with
   unusual K/V, see the findings doc)
+- exact=n: also keep the n tokens with the largest accumulated attention
+  exact (needs the prefill scores)
 - pc=1: PCA on the centered data (covariance instead of K^T K). The
   calibration mean is subtracted before projecting and added back after,
   so it acts like a bias on the projection. Without it the first component
@@ -158,6 +160,10 @@ class LowRank(Method):
         self.step = int(p.get("step", 32 if self.bits < 16 else 16))
         self.pc = bool(p.get("pc", 0))
         self.sinks = int(p.get("sinks", 0))
+        # exact=n: also keep the n tokens with the most accumulated attention
+        # exact (secondary sinks, e.g. the first "." or newline on Mistral)
+        self.exact = int(p.get("exact", 0))
+        self.needs_scores = self.needs_acc = self.exact > 0
         self.bases = None  # (kind, layer) -> list of [gD, r] float32 per group
         self.latent_bytes: dict = {}
         self.basis_bytes: dict = {}
@@ -242,15 +248,16 @@ class LowRank(Method):
             c += r * 2
         return c
 
-    def _project(self, x, layer, kind, cos, sin):
-        # x [B, Hkv, S, D] -> reconstructed, same shape and dtype
+    def _project(self, x, layer, kind, cos, sin, exact):
+        # x [B, Hkv, S, D] -> reconstructed, same shape and dtype. exact: bool
+        # [S], tokens that are stored as they are
         B, H, S, D = x.shape
         xf = x.float()
         if kind == "k" and self.rope == "pre":
             xf = undo_rope(xf, cos, sin)
         out = xf.clone()
         lat, basis = 0.0, 0.0
-        n_sink = min(self.sinks, S)
+        n_sink = int(exact.sum())
         for gi, ((a, b), P) in enumerate(zip(self.groups, self.bases[(kind, layer)])):
             if P is None:
                 lat += B * (S - n_sink) * (b - a) * D * 2
@@ -273,8 +280,8 @@ class LowRank(Method):
             out = apply_rope(out, cos, sin)
         out = out.to(x.dtype)
         if n_sink:
-            # the first tokens (attention sinks) stay exact, at full cost
-            out[:, :, :n_sink] = x[:, :, :n_sink]
+            # attention sinks stay exact, at full cost
+            out[:, :, exact] = x[:, :, exact]
             lat += B * H * n_sink * D * 2
         return out, lat, basis
 
@@ -285,8 +292,12 @@ class LowRank(Method):
         cos = sin = None
         if self.rope == "pre":
             cos, sin = rope_cos_sin(self.model, torch.arange(S), k.device)
-        k2, kl, kb = self._project(k, layer, "k", cos, sin)
-        v2, vl, vb = self._project(v, layer, "v", cos, sin)
+        exact = torch.arange(S, device=k.device) < self.sinks
+        if self.exact:
+            acc = ctx["acc"][layer][0].sum(0)  # [S], summed over KV heads
+            exact[acc.topk(min(self.exact, S)).indices] = True
+        k2, kl, kb = self._project(k, layer, "k", cos, sin, exact)
+        v2, vl, vb = self._project(v, layer, "v", cos, sin, exact)
         self.latent_bytes[layer] = kl + vl
         self.basis_bytes[layer] = kb + vb
         self._last = layer
