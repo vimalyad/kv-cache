@@ -129,3 +129,25 @@ def test_hadamard_helps_with_a_constant_outlier_channel():
     plain, _, _ = parse("quant:bits=4,group=32").apply(0, k, k, {})
     rot, _, _ = parse("had:bits=4,group=32").apply(0, k, k, {})
     assert err(rot) < 0.5 * err(plain)
+
+
+def test_constant_key_offset_does_not_change_attention_output():
+    # the property centering relies on: the same vector added to every key
+    # (cached and new) shifts all scores of a query equally
+    import torch.nn.functional as F
+    q, k, v = torch.randn(3, 1, 4, 30, 16).unbind(0)
+    c = torch.randn(1, 4, 1, 16) * 50
+    a = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+    b = F.scaled_dot_product_attention(q, k + c, v, is_causal=True)
+    assert torch.allclose(a, b, atol=1e-3)
+
+
+def test_centering_fixes_constant_channel():
+    torch.manual_seed(0)
+    k = torch.randn(1, 2, 256, 64)
+    k[..., 3] += 100.0
+    c = lambda t: t - t.mean(-2, keepdim=True)
+    err = lambda x: (c(x - k).norm() / c(k).norm()).item()
+    plain, _, _ = parse("quant:bits=4,group=32").apply(0, k, k, {})
+    cent, _, _ = parse("quant:bits=4,group=32,center=1").apply(0, k, k, {})
+    assert err(cent) < 0.2 * err(plain)

@@ -94,9 +94,11 @@ def run_method(model, cache, method, cont_ids, ctx_len, device, scores=None):
 
 def git_commit() -> str:
     try:
-        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
     except Exception:
-        return "unknown"
+        # remote boxes get the code without .git; box.py sync writes this file
+        p = Path("COMMIT")
+        return p.read_text().strip() if p.exists() else "unknown"
 
 
 def main(argv=None):

@@ -98,14 +98,35 @@ class Identity(Method):
     pass
 
 
+def _centered(fn, x):
+    """Quantize x - mean_over_tokens(x) and add the mean back.
+
+    For keys, adding the same vector c to every key a query sees shifts all
+    its scores by q.c, and softmax ignores that. So the key mean would not
+    even need storing, as long as the same mean is also subtracted from keys
+    added later during decoding. For values the output shifts by exactly the
+    mean (attention weights sum to 1), so it has to be added back. Here we
+    simply store it (one fp16 vector per head per layer, negligible) and add
+    it back for both. The point is that the quantizer no longer spends its
+    range on a near constant channel (e.g. from a k_proj bias).
+    """
+    mu = x.float().mean(-2, keepdim=True)
+    return (fn((x.float() - mu)) + mu).to(x.dtype)
+
+
 class PerTokenQuant(Method):
-    """Both K and V quantized per token (groups along head_dim)."""
+    """Both K and V quantized per token (groups along head_dim).
+    center=1 removes the per channel mean over tokens first (see _centered)."""
 
     def apply(self, layer, k, v, ctx):
         kb = self.params.get("kbits", self.params.get("bits", 8))
         vb = self.params.get("vbits", self.params.get("bits", 8))
         g = self.params.get("group")
-        return fake_quant(k, kb, -1, g), fake_quant(v, vb, -1, g), None
+        qk = lambda x: fake_quant(x, kb, -1, g)
+        qv = lambda x: fake_quant(x, vb, -1, g)
+        if self.params.get("center"):
+            return _centered(qk, k), _centered(qv, v), None
+        return qk(k), qv(v), None
 
     def bytes_per_layer(self, k, v):
         kb = self.params.get("kbits", self.params.get("bits", 8))

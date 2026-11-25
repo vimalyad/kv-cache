@@ -93,6 +93,9 @@ def cmd_sync(a):
             tar.add(ROOT / f, arcname=f)
     sb.fs.upload_file(buf.getvalue(), "/tmp/code.tgz")
     sh(sb, f"mkdir -p {REMOTE} && tar xzf /tmp/code.tgz -C {REMOTE}")
+    commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
+    dirty = subprocess.run(["git", "diff", "--quiet", "HEAD"], cwd=ROOT).returncode != 0
+    sb.fs.upload_file(f"{commit}{'-dirty' if dirty else ''}\n".encode(), f"{REMOTE}/COMMIT")
     hf = os.environ.get("HF_TOKEN", "")
     if hf:
         sb.fs.upload_file(f"HF_TOKEN={hf}\n".encode(), f"{REMOTE}/.env")
