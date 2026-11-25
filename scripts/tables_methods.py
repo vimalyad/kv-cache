@@ -15,21 +15,25 @@ MODELS = ["Qwen2.5-7B", "Qwen3-8B", "Mistral-7B-v0.3"]
 CTXS = [2048, 8192]
 
 
-def load(prefix, min_samples):
+def load(prefix, min_samples, cont=256):
     rows = {}
     for f in sorted(glob.glob(str(R / f"{prefix}_*.json"))):
         d = json.load(open(f))
         m = d["meta"]
-        if m["samples"] < min_samples or m["dataset"] != "pg19":
+        if m["samples"] < min_samples or m["dataset"] != "pg19" or m["cont"] != cont:
             continue
         for r in d["results"]:
             rows[(m["model"].split("/")[-1], m["context"], r["method"])] = (r, m)
     return rows
 
 
+CONT = 256
+
+
 def sub(spec, ctx):
     b25, b12 = ctx // 4, ctx // 8
-    return spec.replace("B25", str(b25)).replace("B12", str(b12)).replace("E25", str(b25 - 128)).replace("E12", str(b12 - 128))
+    e = CONT // 2
+    return spec.replace("B25", str(b25)).replace("B12", str(b12)).replace("E25", str(b25 - e)).replace("E12", str(b12 - e))
 
 
 def fmt(x):
@@ -167,8 +171,10 @@ def merge():
     detail(methods, rows, extra=("merged", lambda r: f"{r.get('merged_frac', 0):.2f}"))
 
 
-def decode():
-    rows = load("decode", 16)
+def decode(cont=256):
+    global CONT
+    CONT = cont
+    rows = load("decode", 16, cont)
     methods = []
     for p, b, e in (("25%", "B25", "E25"), ("12.5%", "B12", "E12")):
         for name, spec in (("H2O", "h2o:budget={}"), ("SnapKV", "snapkv:budget={},window=32"),
@@ -185,4 +191,7 @@ def decode():
 
 
 if __name__ == "__main__":
-    {"main": main_table, "lowrank": lowrank, "pyramid": pyramid, "merge": merge, "decode": decode}[sys.argv[1]]()
+    if sys.argv[1] == "decode_long":
+        decode(1024)
+    else:
+        {"main": main_table, "lowrank": lowrank, "pyramid": pyramid, "merge": merge, "decode": decode}[sys.argv[1]]()

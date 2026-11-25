@@ -148,7 +148,8 @@ def run_sample(model, ids, ctx_len, T, specs, device):
     def hook(layer_idx, p):
         probs[layer_idx] = p
 
-    logits = []
+    # per step stats, so the [B, T, vocab] logits never have to be kept
+    kl, agree, nll, floor = [], [], [], []
     scoring.KEY_BIAS.clear()
     scoring.KEY_BIAS.update(keep)
     scoring.DECODE_HOOK = hook
@@ -167,26 +168,28 @@ def run_sample(model, ids, ctx_len, T, specs, device):
                 attention_mask=torch.ones(B, L, dtype=torch.long, device=device),
                 use_cache=True,
             )
-            logits.append(out.logits[:, -1].float())
+            lg = out.logits[:, -1].float()  # [B, V]
+            kl.append(token_kl(lg[:1].expand_as(lg), lg))
+            agree.append(lg.argmax(-1) == lg[0].argmax())
+            nll.append(token_nll(lg, labels[t].expand(B)))
+            floor.append(token_kl(batch_logits[t].float(), lg[0]))
             for i in range(n_layers):
                 for bi, r in enumerate(rows):
                     r.step(i, probs[i][bi], L)
     finally:
         scoring.DECODE_HOOK = None
         scoring.KEY_BIAS.clear()
-    logits = torch.stack(logits, 1)  # [B, T, V]
-    base = logits[0]
+    kl, agree, nll = (torch.stack(x, 1).cpu() for x in (kl, agree, nll))  # [B, T]
     stats = {}
     for bi, r in enumerate(rows):
         stats[r.spec] = {
-            "kl": token_kl(base, logits[bi]).cpu(),
-            "agree": (base.argmax(-1) == logits[bi].argmax(-1)).cpu(),
-            "nll_base": token_nll(base, labels).cpu(),
-            "nll_test": token_nll(logits[bi], labels).cpu(),
+            "kl": kl[bi],
+            "agree": agree[bi],
+            "nll_base": nll[0],
+            "nll_test": nll[bi],
             "kept": torch.tensor(r.kept_tokens),
         }
-    floor = token_kl(batch_logits.float(), base).cpu()
-    return stats, floor
+    return stats, torch.stack(floor).cpu()
 
 
 def main(argv=None):
