@@ -452,3 +452,27 @@ Resume time to first token, Qwen3-8B, H100 (pipelined, kivi decode compiled):
   no CUDA graphs. Restore-only numbers carry over to other stacks better
   than the TTFT numbers do.
 - The disk is a shared virtual disk, and runs varied by up to 2x.
+
+## 2026-11-26: where the heavy KL tails come from (details in docs/findings/tails.md)
+
+- **The Qwen3-8B max KL of 25-33 that showed up everywhere is one unstable
+  token,** not method damage. It is a space inside a "* * * * *" section
+  break. The bf16 baseline itself is wrong and unsure there (0.60 on the
+  wrong token), and almost any perturbation snaps it to the right answer.
+  Even 5% Gaussian noise on the keys gives KL 31 on that token. It makes up
+  45% of KIVI-4's total KL on Qwen3-8B; without it, KIVI-4 is 0.0020 instead
+  of 0.0036 and the all-kivi4 tier is 0.0027 instead of 0.0046. So the
+  earlier "Qwen3 is worse at 4 bit" impression mostly goes away. We saw this
+  kind of token about once per 45k tokens.
+- **Quantization tails are soft.** Apart from that token, the worst
+  quantization tokens are KL 0.1-3.7, on tokens where the baseline was
+  already unsure.
+- **Eviction tails are real and of a different kind.** The model was
+  confident and the method changes the answer. These are mostly pieces of
+  rare names first mentioned 2k-7k tokens earlier ("Soubeit", "Wutzler"),
+  whose earlier mention was evicted in most heads. H2O keeps one copy of
+  names that come up often but loses names mentioned once.
+- **For the paper:** max KL is a lottery. Report counts of tokens with
+  KL > 1 and KL > 5 (and the share of the top 1%) instead, and use a
+  random-noise control to tell baseline instability apart from method
+  damage.
