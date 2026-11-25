@@ -10,6 +10,7 @@ the cache after a method was applied. Compare the two sets of logits.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import json
 import platform
@@ -20,6 +21,7 @@ from pathlib import Path
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from kvlab.caches import scoring
 from kvlab.caches.methods import parse
 from kvlab.metrics.divergence import summarize, token_stats
 
@@ -53,13 +55,13 @@ def make_samples(tok, text: str, length: int, n: int) -> torch.Tensor:
 
 
 @torch.no_grad()
-def run_method(model, cache, method, cont_ids, ctx_len, device):
+def run_method(model, cache, method, cont_ids, ctx_len, device, scores=None):
     """Apply `method` to a copy of `cache` and return logits for `cont_ids`."""
     cache = copy.deepcopy(cache)
     kv_len = ctx_len
     nbytes = 0.0
     for i, layer in enumerate(cache.layers):
-        k, v, idx = method.apply(i, layer.keys, layer.values, {"ctx_len": ctx_len})
+        k, v, idx = method.apply(i, layer.keys, layer.values, {"ctx_len": ctx_len, **(scores or {})})
         layer.keys, layer.values = k, v
         nbytes += method.bytes_per_layer(k, v)
         kv_len = k.shape[-2]
@@ -100,7 +102,8 @@ def main(argv=None):
     device = pick_device(args.device)
     dtype = getattr(torch, args.dtype)
     tok = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype).to(device).eval()
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype, attn_implementation="kvlab")
+    model = model.to(device).eval()
 
     methods = [parse(m) for m in args.methods]
     samples = make_samples(tok, load_text(args.dataset), args.context + args.cont + 1, args.samples)
@@ -114,14 +117,17 @@ def main(argv=None):
         cont = s[:, args.context : args.context + args.cont]
         labels = s[0, args.context + 1 : args.context + args.cont + 1]
 
-        with torch.no_grad():
+        rec = scoring.Recorder(window=32, accumulate=any(m.name.startswith("h2o") for m in methods))
+        need = any(m.needs_scores for m in methods)
+        with torch.no_grad(), scoring.recording(rec) if need else contextlib.nullcontext():
             pre = model(input_ids=ctx, use_cache=True)
         cache = pre.cache
+        scores = {"obs": rec.obs, "acc": rec.acc}
         full_bytes = sum((l.keys.numel() + l.values.numel()) * l.keys.element_size() for l in cache.layers)
 
         base, _, _ = run_method(model, cache, parse("identity"), cont, args.context, device)
         for m in methods:
-            test, nb, kv_len = run_method(model, cache, m, cont, args.context, device)
+            test, nb, kv_len = run_method(model, cache, m, cont, args.context, device, scores)
             a = acc[m.name]
             a["stats"].append(token_stats(base, test, labels))
             a["bytes"], a["kv_len"] = nb, kv_len

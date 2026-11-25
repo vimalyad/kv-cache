@@ -66,3 +66,37 @@ def test_method_does_not_mutate_original_cache():
     before = cache.layers[0].keys.clone()
     run_method(model, cache, parse("int2"), ids[:, 40:], 40, "cpu")
     assert torch.equal(cache.layers[0].keys, before)
+
+
+def _model_kvlab():
+    from kvlab.caches import scoring  # noqa: F401  registers "kvlab"
+    m = tiny_model()
+    m.config._attn_implementation = "kvlab"
+    return m
+
+
+def test_kvlab_attention_matches_sdpa():
+    from kvlab.caches import scoring
+    model = tiny_model()
+    ids = torch.randint(0, 128, (1, 50))
+    with torch.no_grad():
+        ref = model(input_ids=ids).logits
+        model.config._attn_implementation = "kvlab"
+        with scoring.recording(scoring.Recorder(window=8)) as rec:
+            out = model(input_ids=ids).logits
+    assert torch.allclose(ref, out, atol=1e-5)
+    # obs: each of the 8 window queries contributes total mass 1, averaged over the GQA group
+    assert torch.allclose(rec.obs[0].sum(-1), torch.full((1, 2), 8.0), atol=1e-4)
+    assert torch.allclose(rec.acc[1].sum(-1), torch.full((1, 2), 50.0), atol=1e-3)
+
+
+def test_score_based_eviction_runs():
+    from kvlab.caches import scoring
+    model = _model_kvlab()
+    ids = torch.randint(0, 128, (1, 50))
+    with torch.no_grad(), scoring.recording(scoring.Recorder(window=8)) as rec:
+        cache = model(input_ids=ids[:, :40], use_cache=True).cache
+    sc = {"obs": rec.obs, "acc": rec.acc}
+    for spec in ["snapkv:budget=16,window=8", "h2o:budget=16,recent=8"]:
+        out, _, kv_len = run_method(model, cache, parse(spec), ids[:, 40:], 40, "cpu", sc)
+        assert kv_len == 16 and torch.isfinite(out).all()

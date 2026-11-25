@@ -60,6 +60,8 @@ class Method:
 
     # does this method change the number of cached tokens
     evicts: bool = False
+    # does it need attention scores from prefill (see scoring.py)
+    needs_scores: bool = False
 
     def apply(self, layer: int, k: torch.Tensor, v: torch.Tensor, ctx: dict):
         return k, v, None
@@ -153,12 +155,66 @@ class StreamingLLM(Method):
         return k[..., idx, :], v[..., idx, :], idx
 
 
+def _gather(x, idx):
+    # x [B, H, S, D], idx [B, H, b] -> [B, H, b, D]
+    return x.gather(2, idx.unsqueeze(-1).expand(*idx.shape, x.shape[-1]))
+
+
+class SnapKV(Method):
+    """SnapKV: score tokens by the attention they get from the last `window`
+    prompt queries, smooth with max pooling, keep the top ones per KV head plus
+    the window itself. `budget` tokens total."""
+
+    evicts = True
+    needs_scores = True
+
+    def apply(self, layer, k, v, ctx):
+        b = self.params["budget"]
+        w = self.params.get("window", 32)
+        ks = self.params.get("kernel", 7)
+        S = k.shape[-2]
+        if S <= b:
+            return k, v, None
+        score = ctx["obs"][layer][..., : S - w]
+        if ks > 1:
+            score = torch.nn.functional.max_pool1d(
+                score.flatten(0, 1).unsqueeze(1), ks, stride=1, padding=ks // 2
+            ).view_as(score)
+        top = score.topk(b - w, dim=-1).indices.sort(-1).values
+        tail = torch.arange(S - w, S, device=k.device).expand(*top.shape[:-1], w)
+        idx = torch.cat([top, tail], -1)
+        return _gather(k, idx), _gather(v, idx), idx
+
+
+class H2O(Method):
+    """H2O: keep `recent` latest tokens plus heavy hitters by accumulated
+    attention, `budget` tokens total, chosen per KV head. Applied once after
+    prefill (the decode time version comes with the token by token scorer)."""
+
+    evicts = True
+    needs_scores = True
+
+    def apply(self, layer, k, v, ctx):
+        b = self.params["budget"]
+        r = self.params.get("recent", b // 2)
+        S = k.shape[-2]
+        if S <= b:
+            return k, v, None
+        score = ctx["acc"][layer][..., : S - r]
+        top = score.topk(b - r, dim=-1).indices.sort(-1).values
+        tail = torch.arange(S - r, S, device=k.device).expand(*top.shape[:-1], r)
+        idx = torch.cat([top, tail], -1)
+        return _gather(k, idx), _gather(v, idx), idx
+
+
 REGISTRY = {
     "identity": Identity,
     "quant": PerTokenQuant,
     "kivi": KIVI,
     "window": Window,
     "streaming": StreamingLLM,
+    "snapkv": SnapKV,
+    "h2o": H2O,
 }
 
 # short names for common configs
