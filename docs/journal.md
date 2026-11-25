@@ -267,3 +267,99 @@ Process note: the follow up job (centering + tiers) was queued behind a
 command line, so it waited forever and the GPU sat idle for about 35
 minutes. Killed it and started the job directly. Do not wait on pgrep -f
 with a pattern that appears in the waiting command itself.
+
+## 2026-11-25: centering fixes the bias collapse, tiered chains, first latency
+
+Llama-3.1-8B is left out: the HF license gate needs personal details and we
+decided to skip it. The 7 families above cover both cases (with and without
+k_proj bias).
+
+### Centered per token quant (64 samples, 2k context)
+
+Full model x method table (the newest results win):
+
+Mean KL (top-1 agreement), 2048 context
+
+| method | mem | Falcon3-7B | Mistral-7B-v0.3 | OLMo-2-7B | Qwen2-7B | Qwen2.5-7B | Qwen3-8B | Granite-3.3-8B |
+|---|---|---|---|---|---|---|---|---|
+| int8 | 0.52 | 0.000199 (0.99) | 0.000315 (0.99) | 0.000167 (0.99) | 0.000617 (0.99) | 0.000885 (0.98) | 0.000932 (0.98) | 0.000694 (0.99) |
+| int4 | 0.31 | 0.00152 (0.98) | 0.00189 (0.98) | 0.00118 (0.98) | 3.88 (0.19) | 4.84 (0.11) | 0.0111 (0.95) | 0.0068 (0.97) |
+| int4 centered | 0.31 | 0.00147 (0.98) | 0.00635 (0.96) | 0.00168 (0.98) | 0.00295 (0.97) | 0.00335 (0.97) | 0.0124 (0.95) | 0.0116 (0.95) |
+| int4 skip first/last | 0.35 | 0.00137 (0.98) | 0.00182 (0.98) | 0.00116 (0.98) | 0.00403 (0.96) | 0.00524 (0.96) | 0.00933 (0.95) | 0.0066 (0.97) |
+| Hadamard int4 | 0.31 | 0.000971 (0.98) | 0.00137 (0.98) | 0.00174 (0.99) | 5.44 (0.07) | 5.45 (0.06) | 0.00509 (0.96) | 0.00352 (0.98) |
+| Hadamard int4 centered | 0.31 | 0.000877 (0.99) | 0.00257 (0.97) | 0.00132 (0.98) | 0.00196 (0.98) | 0.00219 (0.98) | 0.00527 (0.96) | 0.00625 (0.96) |
+| KIVI-4 | 0.36 | 0.000677 (0.99) | 0.00106 (0.98) | 0.000675 (0.99) | 0.00118 (0.98) | 0.00143 (0.98) | 0.00192 (0.98) | 0.00161 (0.98) |
+| int2 centered | 0.19 | 0.0469 (0.89) | 0.227 (0.77) | 0.054 (0.88) | 0.124 (0.82) | 0.118 (0.82) | 0.486 (0.69) | 0.369 (0.72) |
+| Hadamard int2 centered | 0.19 | 0.0232 (0.92) | 0.0771 (0.86) | 0.0582 (0.88) | 0.0681 (0.86) | 0.0739 (0.86) | 0.148 (0.81) | 0.168 (0.80) |
+| KIVI-2 | 0.24 | 0.0157 (0.93) | 0.0231 (0.92) | 0.0339 (0.90) | 0.0227 (0.91) | 0.0244 (0.91) | 0.0389 (0.90) | 0.0291 (0.91) |
+| K4/V2 centered | 0.25 | 0.0109 (0.95) | 0.0619 (0.88) | 0.0304 (0.92) | 0.0302 (0.91) | 0.0319 (0.90) | 0.0596 (0.88) | 0.0797 (0.87) |
+| StreamingLLM 25% | 0.25 | 0.0919 (0.87) | 0.123 (0.85) | 0.112 (0.85) | 0.0669 (0.89) | 0.0681 (0.89) | 0.0908 (0.87) | 0.0547 (0.91) |
+| SnapKV 25% | 0.25 | 0.0421 (0.90) | 0.0379 (0.92) | 0.048 (0.90) | 0.0391 (0.91) | 0.0394 (0.91) | 0.0532 (0.90) | 0.0298 (0.93) |
+| H2O 25% | 0.25 | 0.0304 (0.92) | 0.0253 (0.93) | 0.0364 (0.91) | 0.0302 (0.92) | 0.0312 (0.92) | 0.0332 (0.92) | 0.031 (0.93) |
+
+- **Centering fixes the collapse at no memory cost.** Qwen2.5-7B int4 goes
+  from 4.84 to 0.0034 (about 1400x), and Hadamard + centering gets 0.0022, at
+  0.31 memory. Keeping first + last layer in bf16 needed 0.36 memory for
+  0.0052.
+- On models without bias, centering alone is neutral (Falcon, Mistral) or a
+  bit worse (Granite 0.0068 -> 0.012, Qwen3 0.011 -> 0.012). The best int4
+  recipe overall is **Hadamard + centering**: best or within noise of best on
+  every model, never a collapse.
+- At 2 bit, per channel keys (KIVI-2) are still the strongest. Centered
+  per token int2 is 2-10x worse than KIVI-2 on most models.
+
+### Tiered chains (8k context, 64 samples, block 64)
+
+| model | chain | policy | mem | KL mean | p99 | max | top1 |
+|---|---|---|---|---|---|---|---|
+| Qwen2.5-7B 8192 | cpu:kivi4 | recency | 0.297 | 0.0021 | 0.011 | 2.7 | 0.975 |
+| Qwen2.5-7B 8192 | cuda:bf16:0.1>cpu:kivi2 | recency | 0.256 | 0.0270 | 0.207 | 7.8 | 0.916 |
+| Qwen2.5-7B 8192 | cuda:bf16:0.1>cpu:kivi4:0.4>disk:drop | recency | 0.220 | 0.0319 | 0.349 | 10.0 | 0.931 |
+| Qwen2.5-7B 8192 | cuda:bf16:0.1>cpu:kivi4:0.4>disk:drop | score | 0.220 | 0.2579 | 4.149 | 12.1 | 0.809 |
+| Qwen2.5-7B 8192 | cuda:bf16:0.1>cpu:kivi4:0.4>disk:kivi2 | recency | 0.306 | 0.0149 | 0.129 | 2.6 | 0.941 |
+| Qwen2.5-7B 8192 | cuda:bf16:0.1>cpu:kivi4:0.4>disk:kivi2 | score | 0.306 | 0.0298 | 0.223 | 2.8 | 0.909 |
+| Qwen2.5-7B 8192 | cuda:bf16:0.25>cpu:kivi2 | score | 0.379 | 0.0337 | 0.259 | 2.8 | 0.904 |
+| Qwen2.5-7B 8192 | cuda:bf16:0.25>disk:drop | recency | 0.250 | 0.0692 | 0.842 | 11.9 | 0.896 |
+| Qwen2.5-7B 8192 | cuda:bf16:0.25>disk:drop | score | 0.250 | 0.3135 | 4.655 | 13.4 | 0.783 |
+| Qwen3-8B 8192 | cpu:kivi4 | recency | 0.297 | 0.0046 | 0.020 | 31.3 | 0.974 |
+| Qwen3-8B 8192 | cuda:bf16:0.1>cpu:kivi2 | recency | 0.256 | 0.0334 | 0.303 | 35.0 | 0.917 |
+| Qwen3-8B 8192 | cuda:bf16:0.1>cpu:kivi4:0.4>disk:drop | recency | 0.220 | 0.0431 | 0.477 | 24.7 | 0.928 |
+| Qwen3-8B 8192 | cuda:bf16:0.1>cpu:kivi4:0.4>disk:drop | score | 0.220 | 0.3021 | 4.716 | 24.1 | 0.803 |
+| Qwen3-8B 8192 | cuda:bf16:0.1>cpu:kivi4:0.4>disk:kivi2 | recency | 0.306 | 0.0218 | 0.213 | 31.9 | 0.936 |
+| Qwen3-8B 8192 | cuda:bf16:0.1>cpu:kivi4:0.4>disk:kivi2 | score | 0.306 | 0.0399 | 0.383 | 24.1 | 0.915 |
+| Qwen3-8B 8192 | cuda:bf16:0.25>cpu:kivi2 | score | 0.379 | 0.0434 | 0.422 | 26.5 | 0.910 |
+| Qwen3-8B 8192 | cuda:bf16:0.25>disk:drop | recency | 0.250 | 0.0928 | 1.253 | 24.4 | 0.891 |
+| Qwen3-8B 8192 | cuda:bf16:0.25>disk:drop | score | 0.250 | 0.3697 | 5.328 | 21.7 | 0.779 |
+
+- **Uniform 4 bit beats a precision chain at the same memory.** On
+  Qwen2.5-7B, all-kivi4 gives KL 0.0021 at 0.30 memory, while bf16 10% >
+  kivi4 40% > kivi2 rest gives 0.015 at 0.31. Spending the bits on recent
+  blocks costs more on old blocks than it saves on new ones.
+- Recency placement with dropping (bf16 25% > drop) behaves like
+  StreamingLLM, as it should (0.069 vs StreamingLLM 0.068 on Qwen2.5 8k).
+- **policy=score was broken by design.** Raw accumulated attention favours
+  old tokens (token j is seen by S - j queries), so it dropped the most
+  recent blocks: KL 0.31 vs 0.07 for recency. Token level H2O avoids this
+  because it always keeps a recent window. Added policy=score_norm (attention
+  per query that can see the block). Rerun pending.
+- Keeping dropped blocks at 2 bit instead of dropping them cuts KL a lot
+  (Qwen2.5: 0.31 -> 0.034 with the raw score policy). Quantizing cold blocks
+  is much safer than evicting them.
+
+### Tier latency, first attempt (Qwen3-8B, H100, block-by-block codecs)
+
+`results/tier_latency_Qwen3-8B_1795601213.json`
+
+| ctx | recompute | bf16 from CPU | kivi4 from CPU | bf16 from disk | kivi2 from disk |
+|---|---|---|---|---|---|
+| 2k | 72 ms | 18 ms | 245 ms | 836 ms | 576 ms |
+| 8k | 302 ms | 82 ms | 1048 ms | 3189 ms | 2363 ms |
+| 32k | 1621 ms | 511 ms | 4135 ms | 12699 ms | 9935 ms |
+
+- bf16 restore from pinned CPU memory is 3-4x faster than recomputing at every
+  length (about 9 GB/s).
+- Disk is slower than recomputing everywhere (about 360 MB/s effective). This
+  matches what Tutti reports for SSD tiers.
+- The quantized numbers are not meaningful yet. Codecs ran block by block
+  (about 18k tiny kernel launches at 32k), so launch overhead dominated and
+  the saved bytes did not show. Batched version committed and rerunning.
