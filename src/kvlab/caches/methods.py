@@ -52,6 +52,22 @@ def fake_quant(x: torch.Tensor, bits: int, dim: int, group: int | None = None) -
     return out.movedim(-1, dim).to(orig_dtype)
 
 
+_HAD = {}
+
+
+def hadamard(n: int, device) -> torch.Tensor:
+    """Orthonormal Sylvester Hadamard matrix (n must be a power of 2)."""
+    if n & (n - 1):
+        raise ValueError(f"head_dim {n} is not a power of 2")
+    key = (n, str(device))
+    if key not in _HAD:
+        h = torch.ones(1, 1)
+        while h.shape[0] < n:
+            h = torch.cat([torch.cat([h, h], 1), torch.cat([h, -h], 1)], 0)
+        _HAD[key] = (h / n**0.5).to(device)
+    return _HAD[key]
+
+
 # ------------------------------------------------------------------- methods
 
 @dataclass
@@ -94,6 +110,19 @@ class PerTokenQuant(Method):
         groups = k.numel() / g
         meta = groups * 2 * 2 * 2  # scale + zero, fp16, for K and V
         return k.numel() * kb / 8 + v.numel() * vb / 8 + meta
+
+
+class HadamardQuant(PerTokenQuant):
+    """Rotate along head_dim with a Hadamard matrix, quantize per token, rotate
+    back (QuaRot / TurboQuant style, without the learned or random parts). In a
+    real kernel the query would be rotated too and the inverse never applied;
+    since H is orthogonal the attention scores come out the same."""
+
+    def apply(self, layer, k, v, ctx):
+        H = hadamard(k.shape[-1], k.device).to(torch.float32)
+        kr, vr = (k.float() @ H), (v.float() @ H)
+        kq, vq, _ = super().apply(layer, kr, vr, ctx)
+        return (kq @ H.T).to(k.dtype), (vq @ H.T).to(v.dtype), None
 
 
 class KIVI(Method):
@@ -214,6 +243,7 @@ REGISTRY = {
     "identity": Identity,
     "quant": PerTokenQuant,
     "kivi": KIVI,
+    "had": HadamardQuant,
     "window": Window,
     "streaming": StreamingLLM,
     "snapkv": SnapKV,
@@ -226,6 +256,8 @@ ALIASES = {
     "int4": "quant:bits=4,group=32",
     "int2": "quant:bits=2,group=32",
     "kivi2": "kivi:bits=2,group=32,residual=128",
+    "had4": "had:bits=4,group=32",
+    "had2": "had:bits=2,group=32",
     "kivi4": "kivi:bits=4,group=32,residual=128",
 }
 

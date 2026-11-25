@@ -107,3 +107,25 @@ def test_method_flags_survive_construction():
     assert parse("h2o:budget=8").needs_scores
     assert parse("streaming:budget=8").evicts and not parse("streaming:budget=8").needs_scores
     assert not parse("int4").evicts
+
+
+def test_hadamard_is_orthonormal_and_quant_roundtrips():
+    from kvlab.caches.methods import hadamard
+    H = hadamard(64, "cpu")
+    assert torch.allclose(H @ H.T, torch.eye(64), atol=1e-5)
+    k = torch.randn(1, 2, 40, 64)
+    out, _, _ = parse("had:bits=16").apply(0, k, k, {})
+    assert torch.allclose(out, k, atol=1e-5)
+
+
+def test_hadamard_helps_with_a_constant_outlier_channel():
+    # one huge near constant channel, the case per token quant handles badly
+    torch.manual_seed(0)
+    k = torch.randn(1, 2, 256, 64)
+    k[..., 3] += 100.0
+    def err(x):
+        c = lambda t: t - t.mean(-2, keepdim=True)
+        return (c(x - k).norm() / c(k).norm()).item()
+    plain, _, _ = parse("quant:bits=4,group=32").apply(0, k, k, {})
+    rot, _, _ = parse("had:bits=4,group=32").apply(0, k, k, {})
+    assert err(rot) < 0.5 * err(plain)
