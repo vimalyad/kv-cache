@@ -155,8 +155,13 @@ def cmd_await(a):
     log = a.log or (ROOT / ".daytona_lastlog").read_text().strip()
     t0 = time.time()
     while True:
-        r = box().process.exec(f"grep -c -- {sh_quote(a.marker)} {REMOTE}/{log} || true", timeout=60)
-        if (r.result or "0").strip() not in ("", "0"):
+        try:
+            r = box().process.exec(f"grep -c -- {sh_quote(a.marker)} {REMOTE}/{log} || true", timeout=60)
+            hit = (r.result or "0").strip() not in ("", "0")
+        except Exception as e:  # the API sometimes answers with a 5xx page, keep waiting
+            print(f"poll failed ({type(e).__name__}), retrying")
+            hit = False
+        if hit:
             break
         if time.time() - t0 > a.max_minutes * 60:
             print("gave up waiting, pulling what is there")
