@@ -36,6 +36,7 @@ def main(argv=None):
     ap.add_argument("--context", type=int, default=1024)
     ap.add_argument("--cont", type=int, default=256)
     ap.add_argument("--samples", type=int, default=8)
+    ap.add_argument("--skip", type=int, default=0, help="skip the first N samples (to get fresh text)")
     ap.add_argument("--dtype", default="bfloat16")
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", default="results/raw")
@@ -51,7 +52,7 @@ def main(argv=None):
 
     methods = [parse(m) for m in args.methods]
     stores = {m.name: record_indices(m) for m in methods if m.evicts}
-    samples = make_samples(tok, load_text(args.dataset), args.context + args.cont + 1, args.samples)
+    samples = make_samples(tok, load_text(args.dataset), args.context + args.cont + 1, args.skip + args.samples)[args.skip :]
 
     base_rows, rows = [], {m.name: [] for m in methods}
     t0 = time.time()
@@ -88,6 +89,7 @@ def main(argv=None):
             "context": args.context,
             "cont": args.cont,
             "samples": len(samples),
+            "skip": args.skip,
             "commit": git_commit(),
             "gpu": torch.cuda.get_device_name() if device == "cuda" else device,
             "seconds": round(time.time() - t0, 1),
@@ -98,7 +100,8 @@ def main(argv=None):
     }
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    path = out / f"tails_{args.model.split('/')[-1]}_c{args.context}.pt"
+    suffix = f"_skip{args.skip}" if args.skip else ""
+    path = out / f"tails_{args.model.split('/')[-1]}_c{args.context}{suffix}.pt"
     torch.save(data, path)
     for k, v in data["methods"].items():
         kl = v["kl"].double()
