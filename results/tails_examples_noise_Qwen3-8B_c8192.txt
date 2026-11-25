@@ -1,0 +1,290 @@
+==== noise:scale=0.02,target=k,seed=0   (top 12 tokens by KL)
+-- sample 32 t=232 KL=0.13 label='from' base: 'that' p=0.940 H=0.25 | method: 'that' p=0.744 p(base top1)=7.44e-01 | match_len=1 dist=15 copy_hit=False
+   context: ... teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\nseem to be still hopeful that it will follow as a necessary consequence\n[[from]]
+   earlier: ... of morals in popular speech, it is very\nlittle insisted on by public teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\n[[se]]
+-- sample 19 t=247 KL=0.07 label=' line' base: ' line' p=0.742 H=1.30 | method: ' line' p=0.566 p(base top1)=5.66e-01 | match_len=2 dist=361 copy_hit=False
+   context: ...aladia,\nsituate on an extensive plain. Persons report that near this spot is a\nspacious harbour, or lagune, sufficiently capacious to contain four or\nfive hundred sail of the[[ line]]
+   earlier: ... possessed in Morocco. The\ntown is well constructed, and has a wall twelve feet thick, strengthened\nwith bastions. There is a small port, or dock, on the north side of the[[\n]]
+-- sample 37 t=167 KL=0.07 label=' to' base: ' to' p=0.497 H=0.74 | method: '\\n' p=0.675 p(base top1)=6.75e-01 | match_len=1 dist=27 copy_hit=False
+   context: ... nor more than the Muses."\n\nAnd so the new club was formed then and there.  There were to be no\nregular and formal meetings, no dues, nor fines, and each member was[[ to]]
+   earlier: ...," Josie declared hopefully.\n\n"Like the model dinner party?" her brother asked.  "Not less than the\nGraces, nor more than the Muses."\n\nAnd so the new club was[[ formed]]
+-- sample 29 t=198 KL=0.06 label=' his' base: '\\n' p=0.777 H=0.53 | method: '\\n' p=0.622 p(base top1)=6.22e-01 | match_len=3 dist=233 copy_hit=True
+   context: ... be directly striven for is the commercial intercourse,\nnot excluding a little war if that also should prove needful as a\npioneer of Christianity. He has long been wont to feel bashful about[[ his]]
+   earlier: ... directly striven for is the\ncommercial intercourse, not excluding a little war if that also should\nprove needful as a pioneer of Christianity. He has long been wont to\nfeel bashful about[[ his]]
+-- sample 29 t=138 KL=0.05 label='\\n' base: ' philosoph' p=0.619 H=0.71 | method: '\\n' p=0.528 p(base top1)=4.66e-01 | match_len=6 dist=232 copy_hit=False
+   context: ... towards obstructive proletaries. Hence many who this\nis an idea not spoken of in the sort of fashionable society that\nScintilla collects round her husband's table, and Mixtus now[[\n]]
+   earlier: ... black,\nbrown, and yellow populations; but this is an idea not spoken of in the\nsort of fashionable society that Scintilla collects round her husband's\ntable, and Mixtus now[[ philosoph]]
+-- sample 29 t=33 KL=0.04 label=' him' base: ' him' p=0.703 H=0.63 | method: ' him' p=0.560 p(base top1)=5.60e-01 | match_len=1 dist=353 copy_hit=False
+   context: ... objects and actual position being incompatible with their\npublic acknowledgment.\n\nThere is the same kind of fluctuation in his aspect towards social\nquestions and duties. He has not lost the kindness that used to make[[ him]]
+   earlier: ... up his mind to do without money\nbecause he prefers something else, Mixtus is with him immediately,\ncordially concurring in the supreme value of mind and genius, which\nindeed make[[ his]]
+-- sample 2 t=26 KL=0.04 label='      ' base: ' *' p=0.597 H=0.84 | method: ' *' p=0.480 p(base top1)=4.80e-01 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 47 t=69 KL=0.03 label=' the' base: '\\n' p=0.561 H=0.70 | method: ' the' p=0.561 p(base top1)=4.37e-01 | match_len=1 dist=145 copy_hit=True
+   context: ... the blow did not\nfall.\n\nFrank was a remarkably good shot, and his revolver was in his hand. That\nhand was flung upward to the opening in the panel, and he fired into[[ the]]
+   earlier: ...Well, I'll try this!"\n\nHe hurled himself against the door, but it remained firm.\n\nThere were feet on the stairs; the desperadoes were coming.\n\nAt that moment he looked into[[ the]]
+-- sample 23 t=1 KL=0.03 label='yen' base: 'y' p=0.553 H=0.77 | method: 'y' p=0.667 p(base top1)=6.67e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... an iron bar\nin their eyes; and they wear their hair long like women, which gives\nthem a very wild maniacal look.\n\nThree of the mamelukes and ourselves went to Wed[[yen]]
+-- sample 46 t=111 KL=0.03 label='iv' base: 'iv' p=0.601 H=1.19 | method: 'iv' p=0.489 p(base top1)=4.89e-01 | match_len=1 dist=1193 copy_hit=False
+   context: ..., me b'y, it's a shly dog ye are! Th' girruls wur foriver\ngetting shtuck on yez, an' Oi dunno what ye h[[iv]]
+   earlier: ...ilves!"\n\n"Barney!"\n\n"Frankie!"\n\n"At school you had a way of always showing up just when you were needed\nmost, and you have not gotten over it."\n\n"It's h[[arr]]
+-- sample 50 t=59 KL=0.03 label=' it' base: '\\n' p=0.632 H=0.77 | method: '\\n' p=0.737 p(base top1)=7.37e-01 | match_len=1 dist=1856 copy_hit=False
+   context: ... to wonder that he had\nfelt delight when he saw Frank Merriwell fall. The shooting had been the\nimpulse of the moment, and, now that it was done and he realized what[[ it]]
+   earlier: ... his brain.\n\nWith a mental curse on the black luck, Gage uttered the words as his\ncaptor had ordered, although they seemed to come chokingly from his\nthroat.\n\n"Well, what[[ are]]
+-- sample 53 t=41 KL=0.02 label='un' base: 'are' p=0.398 H=1.46 | method: 'are' p=0.502 p(base top1)=5.02e-01 | match_len=2 dist=1040 copy_hit=False
+   context: ... I should think this Muriel must be her brother," said Frank.\n\n"Av he's not her brither, it's badly shtuck on her he must be, Oi\nd[[un]]
+   earlier: ...\nto blame."\n\nMuriel shook back his long, black hair, and his manner showed that he\nwas angry. He did not feel at all pleased to know his sincerity had been\nd[[oubted]]
+
+==== noise:scale=0.05,target=k,seed=0   (top 12 tokens by KL)
+-- sample 2 t=26 KL=30.99 label='      ' base: ' *' p=0.597 H=0.84 | method: '      ' p=1.000 p(base top1)=5.62e-15 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 32 t=232 KL=0.38 label='from' base: 'that' p=0.940 H=0.25 | method: 'that' p=0.555 p(base top1)=5.55e-01 | match_len=1 dist=15 copy_hit=False
+   context: ... teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\nseem to be still hopeful that it will follow as a necessary consequence\n[[from]]
+   earlier: ... of morals in popular speech, it is very\nlittle insisted on by public teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\n[[se]]
+-- sample 48 t=241 KL=0.12 label=' jab' base: ' me' p=0.397 H=2.15 | method: 'in' p=0.530 p(base top1)=1.95e-01 | match_len=2 dist=8212 copy_hit=False
+   context: ... my boy."\n\n"I am afraid your mind is beginning to weaken."\n\n"Soay, Frankie," broke in Barney. "Oi loike fun as well as th' nixt wan,\nbut, be[[ jab]]
+   earlier: ... that the Irish lad had waited outside the cottage\ncafe.\n\n"He has heard the rumpus," said Frank, aloud. "I wonder where Barney can\nbe?"\n\n"Whist, be[[ a]]
+-- sample 23 t=114 KL=0.10 label='en' base: 'st' p=0.229 H=4.26 | method: 'st' p=0.158 p(base top1)=1.58e-01 | match_len=1 dist=850 copy_hit=False
+   context: ... actually bound\nthe poor Sheikh, threatening him on his remonstrating. What conduct for\nChristians to teach these people!\n\nOne morning before daylight, we were on horseback, and _[[en]]
+   earlier: ... Recently the Bey, however, by solemn decrees, has\nplaced the Jews exactly on the same footing of rights and privileges as\nthe rest of his subjects.\n\nNefta is the intermediate _[[ent]]
+-- sample 29 t=33 KL=0.09 label=' him' base: ' him' p=0.703 H=0.63 | method: ' him' p=0.498 p(base top1)=4.98e-01 | match_len=1 dist=353 copy_hit=False
+   context: ... objects and actual position being incompatible with their\npublic acknowledgment.\n\nThere is the same kind of fluctuation in his aspect towards social\nquestions and duties. He has not lost the kindness that used to make[[ him]]
+   earlier: ... up his mind to do without money\nbecause he prefers something else, Mixtus is with him immediately,\ncordially concurring in the supreme value of mind and genius, which\nindeed make[[ his]]
+-- sample 23 t=10 KL=0.08 label=' about' base: ',' p=0.145 H=4.17 | method: ',' p=0.155 p(base top1)=1.55e-01 | match_len=2 dist=4294 copy_hit=False
+   context: ... they wear their hair long like women, which gives\nthem a very wild maniacal look.\n\nThree of the mamelukes and ourselves went to Wedyen, a town and\ndate-wood[[ about]]
+   earlier: ..., though a small dark affair. Toser is a miserable\nassemblage of mud and brick huts, of very small dimensions, the beams\nand the doors being all of date-wood[[.]]
+-- sample 19 t=247 KL=0.08 label=' line' base: ' line' p=0.742 H=1.30 | method: ' line' p=0.550 p(base top1)=5.50e-01 | match_len=2 dist=361 copy_hit=False
+   context: ...aladia,\nsituate on an extensive plain. Persons report that near this spot is a\nspacious harbour, or lagune, sufficiently capacious to contain four or\nfive hundred sail of the[[ line]]
+   earlier: ... possessed in Morocco. The\ntown is well constructed, and has a wall twelve feet thick, strengthened\nwith bastions. There is a small port, or dock, on the north side of the[[\n]]
+-- sample 46 t=111 KL=0.07 label='iv' base: 'iv' p=0.601 H=1.19 | method: 'iv' p=0.421 p(base top1)=4.21e-01 | match_len=1 dist=1193 copy_hit=False
+   context: ..., me b'y, it's a shly dog ye are! Th' girruls wur foriver\ngetting shtuck on yez, an' Oi dunno what ye h[[iv]]
+   earlier: ...ilves!"\n\n"Barney!"\n\n"Frankie!"\n\n"At school you had a way of always showing up just when you were needed\nmost, and you have not gotten over it."\n\n"It's h[[arr]]
+-- sample 29 t=161 KL=0.07 label='iven' base: 'iven' p=0.924 H=0.27 | method: 'iven' p=0.986 p(base top1)=9.86e-01 | match_len=6 dist=234 copy_hit=True
+   context: ... that\nScintilla collects round her husband's table, and Mixtus now\nphilosophically reflects that the cause must come before the effect, and\nthat the thing to be directly str[[iven]]
+   earlier: ... fashionable society that Scintilla collects round her husband's\ntable, and Mixtus now philosophically reflects that the cause must come\nbefore the effect, and that the thing to be directly str[[iven]]
+-- sample 53 t=41 KL=0.07 label='un' base: 'are' p=0.398 H=1.46 | method: 'are' p=0.573 p(base top1)=5.73e-01 | match_len=2 dist=1040 copy_hit=False
+   context: ... I should think this Muriel must be her brother," said Frank.\n\n"Av he's not her brither, it's badly shtuck on her he must be, Oi\nd[[un]]
+   earlier: ...\nto blame."\n\nMuriel shook back his long, black hair, and his manner showed that he\nwas angry. He did not feel at all pleased to know his sincerity had been\nd[[oubted]]
+-- sample 57 t=36 KL=0.06 label='have' base: 'ought' p=0.310 H=2.16 | method: 'should' p=0.213 p(base top1)=2.13e-01 | match_len=2 dist=1731 copy_hit=False
+   context: ... not in the whole world a single power in a\ncondition to bear all possible and arbitrary hypotheses of this sort;\nand if you judge them by what they can do, without speaking of what they\n[[have]]
+   earlier: ...temporal organisation and spiritual organisation. In inchoate\ncommunities, the momentary self-interest and the promptly stirred\npassions of men would rend the growing society in pieces, unless they\n[[were]]
+-- sample 45 t=213 KL=0.06 label=' apology' base: ' apology' p=0.504 H=2.32 | method: ' apology' p=0.359 p(base top1)=3.59e-01 | match_len=1 dist=1610 copy_hit=False
+   context: ... you,\nsah, on the field, or humbly apologize at once."\n\n"That's right!" blustered the young man, fiercely. "I'll have his life,\nor an instant[[ apology]]
+   earlier: ... in the street, tore his way through the rushing,\nexcited mob, and reached the side of the unconscious Flower Queen. He\nlifted her from the ground, and, at that very instant[[,]]
+
+==== noise:scale=0.1,target=k,seed=0   (top 12 tokens by KL)
+-- sample 2 t=26 KL=30.39 label='      ' base: ' *' p=0.597 H=0.84 | method: '      ' p=1.000 p(base top1)=3.23e-14 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 32 t=232 KL=0.81 label='from' base: 'that' p=0.940 H=0.25 | method: 'of' p=0.640 p(base top1)=3.42e-01 | match_len=1 dist=15 copy_hit=False
+   context: ... teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\nseem to be still hopeful that it will follow as a necessary consequence\n[[from]]
+   earlier: ... of morals in popular speech, it is very\nlittle insisted on by public teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\n[[se]]
+-- sample 19 t=247 KL=0.47 label=' line' base: ' line' p=0.742 H=1.30 | method: ' largest' p=0.323 p(base top1)=2.85e-01 | match_len=2 dist=361 copy_hit=False
+   context: ...aladia,\nsituate on an extensive plain. Persons report that near this spot is a\nspacious harbour, or lagune, sufficiently capacious to contain four or\nfive hundred sail of the[[ line]]
+   earlier: ... possessed in Morocco. The\ntown is well constructed, and has a wall twelve feet thick, strengthened\nwith bastions. There is a small port, or dock, on the north side of the[[\n]]
+-- sample 23 t=114 KL=0.41 label='en' base: 'st' p=0.229 H=4.26 | method: 'st' p=0.076 p(base top1)=7.60e-02 | match_len=1 dist=850 copy_hit=False
+   context: ... actually bound\nthe poor Sheikh, threatening him on his remonstrating. What conduct for\nChristians to teach these people!\n\nOne morning before daylight, we were on horseback, and _[[en]]
+   earlier: ... Recently the Bey, however, by solemn decrees, has\nplaced the Jews exactly on the same footing of rights and privileges as\nthe rest of his subjects.\n\nNefta is the intermediate _[[ent]]
+-- sample 48 t=241 KL=0.38 label=' jab' base: ' me' p=0.397 H=2.15 | method: 'in' p=0.649 p(base top1)=8.78e-02 | match_len=2 dist=8212 copy_hit=False
+   context: ... my boy."\n\n"I am afraid your mind is beginning to weaken."\n\n"Soay, Frankie," broke in Barney. "Oi loike fun as well as th' nixt wan,\nbut, be[[ jab]]
+   earlier: ... that the Irish lad had waited outside the cottage\ncafe.\n\n"He has heard the rumpus," said Frank, aloud. "I wonder where Barney can\nbe?"\n\n"Whist, be[[ a]]
+-- sample 53 t=232 KL=0.34 label='ly' base: ' did' p=0.245 H=3.39 | method: 'ly' p=0.310 p(base top1)=1.66e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... sprang to his feet, and Barney Mulloy sat up, rubbing his eyes and\nbeginning to speak.\n\n"Pwhat's th' matter now, me b'y? Are yez---- How[[ly]]
+-- sample 46 t=111 KL=0.25 label='iv' base: 'iv' p=0.601 H=1.19 | method: 'aver' p=0.457 p(base top1)=2.77e-01 | match_len=1 dist=1193 copy_hit=False
+   context: ..., me b'y, it's a shly dog ye are! Th' girruls wur foriver\ngetting shtuck on yez, an' Oi dunno what ye h[[iv]]
+   earlier: ...ilves!"\n\n"Barney!"\n\n"Frankie!"\n\n"At school you had a way of always showing up just when you were needed\nmost, and you have not gotten over it."\n\n"It's h[[arr]]
+-- sample 57 t=36 KL=0.24 label='have' base: 'ought' p=0.310 H=2.16 | method: 'might' p=0.282 p(base top1)=1.33e-01 | match_len=2 dist=1731 copy_hit=False
+   context: ... not in the whole world a single power in a\ncondition to bear all possible and arbitrary hypotheses of this sort;\nand if you judge them by what they can do, without speaking of what they\n[[have]]
+   earlier: ...temporal organisation and spiritual organisation. In inchoate\ncommunities, the momentary self-interest and the promptly stirred\npassions of men would rend the growing society in pieces, unless they\n[[were]]
+-- sample 23 t=10 KL=0.23 label=' about' base: ',' p=0.145 H=4.17 | method: ' district' p=0.133 p(base top1)=1.33e-01 | match_len=2 dist=4294 copy_hit=False
+   context: ... they wear their hair long like women, which gives\nthem a very wild maniacal look.\n\nThree of the mamelukes and ourselves went to Wedyen, a town and\ndate-wood[[ about]]
+   earlier: ..., though a small dark affair. Toser is a miserable\nassemblage of mud and brick huts, of very small dimensions, the beams\nand the doors being all of date-wood[[.]]
+-- sample 53 t=41 KL=0.22 label='un' base: 'are' p=0.398 H=1.46 | method: 'are' p=0.714 p(base top1)=7.14e-01 | match_len=2 dist=1040 copy_hit=False
+   context: ... I should think this Muriel must be her brother," said Frank.\n\n"Av he's not her brither, it's badly shtuck on her he must be, Oi\nd[[un]]
+   earlier: ...\nto blame."\n\nMuriel shook back his long, black hair, and his manner showed that he\nwas angry. He did not feel at all pleased to know his sincerity had been\nd[[oubted]]
+-- sample 46 t=195 KL=0.18 label='roy' base: 'ache' p=0.391 H=3.12 | method: 'ache' p=0.170 p(base top1)=1.70e-01 | match_len=1 dist=674 copy_hit=False
+   context: ... ye can't hilp it, laddybuck, fer they will\nget shtuck on yez, av ye want thim to or not. Ye don't hiv ter t[[roy]]
+   earlier: ...i did come in, he had his head under th'\nclothes, an', be me soul! I thought by th' sound that he wur shakin'\ndice. It wuz the t[[athe]]
+-- sample 62 t=244 KL=0.17 label=' won' base: "'s" p=0.638 H=1.81 | method: "'s" p=0.750 p(base top1)=7.50e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ...garden. Seeing Cissy, he transferred his stare to her. Snatching the\nnote from him, she tore it open, and read in Piney's well-known scrawl,\n"Dad[[ won]]
+
+==== noise:scale=0.1,target=k,seed=1   (top 12 tokens by KL)
+-- sample 2 t=26 KL=30.58 label='      ' base: ' *' p=0.597 H=0.84 | method: '      ' p=1.000 p(base top1)=1.05e-14 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 53 t=41 KL=0.33 label='un' base: 'are' p=0.398 H=1.46 | method: 'are' p=0.775 p(base top1)=7.75e-01 | match_len=2 dist=1040 copy_hit=False
+   context: ... I should think this Muriel must be her brother," said Frank.\n\n"Av he's not her brither, it's badly shtuck on her he must be, Oi\nd[[un]]
+   earlier: ...\nto blame."\n\nMuriel shook back his long, black hair, and his manner showed that he\nwas angry. He did not feel at all pleased to know his sincerity had been\nd[[oubted]]
+-- sample 54 t=14 KL=0.28 label='ar' base: 'ar' p=0.750 H=1.17 | method: 'ar' p=0.451 p(base top1)=4.51e-01 | match_len=1 dist=1917 copy_hit=False
+   context: ... will come\nthrough all right, for all of Miller's bullet."\n\nThe men were trooping back into the hut.\n\n"Miller!" roared Rufe, leaping to his feet. "Wh[[ar]]
+   earlier: ... gestures, pointing to\nhis ears, and touching his lips. That he saw Frank's revolver glittering\nand feared the boy would shoot was evident, but he still remained\nsilent.\n\n"Wh[[oy]]
+-- sample 39 t=243 KL=0.26 label='ards' base: 'ard' p=0.649 H=1.89 | method: 'inton' p=0.322 p(base top1)=3.22e-01 | match_len=2 dist=1630 copy_hit=False
+   context: ... miles in the coming and going.\n\nThere had been picnics of every description, to all the points of\ninterest and charm in and about the village; an old-time supper at the\nW[[ards]]
+   earlier: ... through it all, immensely amused at\nthe enthusiasm with which his daughter threw herself into the village\nlife.  "I shall begin to think soon, that you were born and raised in\nW[[inton]]
+-- sample 32 t=234 KL=0.23 label='-day' base: '-day' p=0.580 H=2.05 | method: '-day' p=0.416 p(base top1)=4.16e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\nseem to be still hopeful that it will follow as a necessary consequence\nfrom week[[-day]]
+-- sample 47 t=69 KL=0.19 label=' the' base: '\\n' p=0.561 H=0.70 | method: ' the' p=0.730 p(base top1)=2.68e-01 | match_len=1 dist=145 copy_hit=True
+   context: ... the blow did not\nfall.\n\nFrank was a remarkably good shot, and his revolver was in his hand. That\nhand was flung upward to the opening in the panel, and he fired into[[ the]]
+   earlier: ...Well, I'll try this!"\n\nHe hurled himself against the door, but it remained firm.\n\nThere were feet on the stairs; the desperadoes were coming.\n\nAt that moment he looked into[[ the]]
+-- sample 19 t=167 KL=0.17 label=' a' base: ' the' p=0.706 H=1.45 | method: ' the' p=0.508 p(base top1)=5.08e-01 | match_len=1 dist=18 copy_hit=False
+   context: ...41. The country around is not much cultivated, and presents melancholy\ndeserts; but there is still a quantity of corn grown. About forty miles\ndistant, S.E., is[[ a]]
+   earlier: ...uese captured this city in 1508, voluntarily abandoning it in\n1641. The country around is not much cultivated, and presents melancholy\ndeserts; but there is[[ still]]
+-- sample 32 t=232 KL=0.16 label='from' base: 'that' p=0.940 H=0.25 | method: 'that' p=0.718 p(base top1)=7.18e-01 | match_len=1 dist=15 copy_hit=False
+   context: ... teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\nseem to be still hopeful that it will follow as a necessary consequence\n[[from]]
+   earlier: ... of morals in popular speech, it is very\nlittle insisted on by public teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\n[[se]]
+-- sample 32 t=38 KL=0.16 label=' may' base: ' is' p=0.249 H=5.00 | method: ' is' p=0.145 p(base top1)=1.45e-01 | match_len=2 dist=2737 copy_hit=False
+   context: ... welfare? Well and good. But the sort of public spirit that\nscamps its bread-winning work, whether with the trowel, the pen, or the\noverseeing brain, that it[[ may]]
+   earlier: ...admiration for pattern and workmanship. Arguing analogically, and\nlooking for this tendency of the Fijian or Hawaian male in the eminent\nEuropean, we must suppose that it[[ exhibits]]
+-- sample 63 t=48 KL=0.16 label='aming' base: 'aming' p=0.624 H=0.84 | method: 'eds' p=0.609 p(base top1)=3.69e-01 | match_len=2 dist=1503 copy_hit=True
+   context: ... and found himself among the straw\nand chips of the stable-yard and woodshed. Still uncertain what to do,\nhe mechanically passed before the long shed which served as temporary\nstalls for the ste[[aming]]
+   earlier: ...\nas with a coating of plaster of Paris; the harness of the horses,\nand even the reins, stood out over their steaming backs like white\ntrappings. In five minutes more the ste[[aming]]
+-- sample 45 t=242 KL=0.13 label='\\n' base: '\\n' p=0.808 H=0.65 | method: '\\n' p=0.944 p(base top1)=9.44e-01 | match_len=2 dist=503 copy_hit=False
+   context: .... "I'll have his life,\nor an instant apology!"\n\nFrank smiled as if he were quite amused.\n\n"As I happen to feel that I am the one to whom an apology is due, you[[\n]]
+   earlier: ..., don't go to putting on any airs with me, my smart youngster. By\nsheer luck, you were able to save her from possible injury. Like all\nNortherners, you[[ have]]
+-- sample 11 t=135 KL=0.13 label=' make' base: ' take' p=0.409 H=1.92 | method: ' take' p=0.613 p(base top1)=6.13e-01 | match_len=1 dist=4065 copy_hit=False
+   context: ... may not see one of us to-morrow night, next week, next\nquarter. 'Through this same Garden, and for us in vain.' Every man Jack.\nLet me explain. It will[[ make]]
+   earlier: ...."\n\n"And where did you study?" The black fan stopped fluttering.\n\n"In the Red Flower Pavilion."\n\n"What book did you read?"\n\n"The book," said Heywood, holding his wits by his will[[,]]
+
+==== noise:scale=0.1,target=k,seed=2   (top 12 tokens by KL)
+-- sample 2 t=26 KL=4.02 label='      ' base: ' *' p=0.597 H=0.84 | method: '      ' p=0.984 p(base top1)=6.63e-03 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 53 t=232 KL=0.57 label='ly' base: ' did' p=0.245 H=3.39 | method: 'ly' p=0.452 p(base top1)=1.47e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... sprang to his feet, and Barney Mulloy sat up, rubbing his eyes and\nbeginning to speak.\n\n"Pwhat's th' matter now, me b'y? Are yez---- How[[ly]]
+-- sample 32 t=232 KL=0.50 label='from' base: 'that' p=0.940 H=0.25 | method: 'that' p=0.480 p(base top1)=4.80e-01 | match_len=1 dist=15 copy_hit=False
+   context: ... teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\nseem to be still hopeful that it will follow as a necessary consequence\n[[from]]
+   earlier: ... of morals in popular speech, it is very\nlittle insisted on by public teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\n[[se]]
+-- sample 6 t=193 KL=0.42 label='bec' base: 'stood' p=0.111 H=4.38 | method: 'look' p=0.131 p(base top1)=7.95e-02 | match_len=2 dist=2157 copy_hit=False
+   context: ... shining\nCanal toward the black wall of a German mail-boat. Cramping the Arab's\noar along the iron side, he bumped the landing-stage. Safe on deck, he\n[[bec]]
+   earlier: ...ic." "Correct," said the\nschool-master, and all the scholars looked aghast at my promptness.\n\nI shall never forget the kindly smile of the old school-master, as he\n[[l]]
+-- sample 4 t=242 KL=0.40 label='ac' base: 'notice' p=0.208 H=3.07 | method: 'ac' p=0.603 p(base top1)=6.36e-02 | match_len=1 dist=15 copy_hit=False
+   context: ... gotten out in the territory was the product\nof Jack's ingenuity. Jack created quite a sensation at one time by\nmarrying the daughter of his employer on half an hour's ball room\n[[ac]]
+   earlier: ... the prosperous days of that paper. The first\nimmigration pamphlet ever gotten out in the territory was the product\nof Jack's ingenuity. Jack created quite a sensation at one time by\n[[mar]]
+-- sample 46 t=45 KL=0.37 label=' did' base: ' caught' p=0.408 H=1.65 | method: ' fl' p=0.529 p(base top1)=1.04e-01 | match_len=2 dist=6286 copy_hit=False
+   context: ...already known to the reader.\n\nBarney was intensely interested.\n\n"An' thot wur her Oi saw in th' parade to-noight?"\n\n"Yes."\n\n"She flung ye some flowers?"\n\n"She[[ did]]
+   earlier: ...found the Queen of Flowers!" exploded Scotch. "You saved her life\nat the risk of your own, but you don't know her from Adam."\n\n"She knows me."\n\n"How is that?"\n\n"She[[ spoke]]
+-- sample 47 t=69 KL=0.27 label=' the' base: '\\n' p=0.561 H=0.70 | method: ' the' p=0.776 p(base top1)=2.22e-01 | match_len=1 dist=145 copy_hit=True
+   context: ... the blow did not\nfall.\n\nFrank was a remarkably good shot, and his revolver was in his hand. That\nhand was flung upward to the opening in the panel, and he fired into[[ the]]
+   earlier: ...Well, I'll try this!"\n\nHe hurled himself against the door, but it remained firm.\n\nThere were feet on the stairs; the desperadoes were coming.\n\nAt that moment he looked into[[ the]]
+-- sample 11 t=155 KL=0.18 label=' Hey' base: ' Hey' p=0.702 H=0.66 | method: ' Rud' p=0.590 p(base top1)=4.05e-01 | match_len=2 dist=6736 copy_hit=False
+   context: ... this same Garden, and for us in vain.' Every man Jack.\nLet me explain. It will make you better company."\n\n\n\nCHAPTER XII\n\n\nTHE WAR BOARD\n\n"Rigmarole?" drawled[[ Hey]]
+   earlier: ... he broke silence, "those cocoanuts came time enough."\n\n"Didn't they just?" said Nesbit, jauntily; and fingering the plaster\ncross on his wounded forehead, drawled[[:]]
+-- sample 30 t=26 KL=0.17 label=' W' base: ' W' p=0.786 H=1.70 | method: ' W' p=0.517 p(base top1)=5.17e-01 | match_len=1 dist=10 copy_hit=False
+   context: ... new honey forthcoming.\n\nPerhaps the audience generally was beginning to tire, when the Fox\nentered with his snout dreadfully swollen, and reported that the\nbeneficent originator in question was the[[ W]]
+   earlier: ... which he meant to say\nthat there was no new honey forthcoming.\n\nPerhaps the audience generally was beginning to tire, when the Fox\nentered with his snout dreadfully swollen, and reported that the[[\n]]
+-- sample 49 t=121 KL=0.15 label='ul' base: 'ul' p=0.387 H=2.25 | method: 'ul' p=0.572 p(base top1)=5.72e-01 | match_len=1 dist=1859 copy_hit=False
+   context: ...! There is no mistake. That is Captain Justin Bellwood,\nwhose vessel was lost in the storm off Fardale coast! I am certain of\nit!"\n\n"An' th' girr[[ul]]
+   earlier: ...."\n\nFrank was somewhat nettled by these frequent interruptions of his rest,\nand he was more than tempted to give Barney cause to believe the hut was\nreally haunted, for he was an expert ventr[[ilo]]
+-- sample 46 t=248 KL=0.13 label="'y" base: "'y" p=0.485 H=1.29 | method: 'ide' p=0.322 p(base top1)=2.85e-01 | match_len=1 dist=174 copy_hit=True
+   context: ... give you my word that I cannot imagine who this can be. All the\ncuriosity in my nature is aroused, and I am determined to know her name\nbefore I rest."\n\n"Well, b[['y]]
+   earlier: ...?"\n\n"Yes."\n\n"She flung ye some flowers?"\n\n"She did. It was her crown of flowers. I still have it here, although it\nis somewhat crushed."\n\n"Ah, Frankie, me b[['y]]
+-- sample 41 t=163 KL=0.12 label=' unpack' base: ' tow' p=0.301 H=4.61 | method: ' tow' p=0.372 p(base top1)=3.72e-01 | match_len=2 dist=628 copy_hit=False
+   context: .... F. Club' has achieved at least\none very good result."\n\nAnd on the morning before the eventful\nFriday, a hamper had arrived from New\nYork, the watching of the[[ unpack]]
+   earlier: ... known how jolly they were, we'd\nhave tried them before," Bell declared one\nmorning, dropping down on the rug Pauline\nhad spread under the trees at one end of the[[\n]]
+
+==== noise:scale=0.05,target=v,seed=0   (top 12 tokens by KL)
+-- sample 2 t=26 KL=0.34 label='      ' base: ' *' p=0.597 H=0.84 | method: ' *' p=0.449 p(base top1)=4.49e-01 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 29 t=33 KL=0.15 label=' him' base: ' him' p=0.703 H=0.63 | method: '\\n' p=0.561 p(base top1)=4.37e-01 | match_len=1 dist=353 copy_hit=False
+   context: ... objects and actual position being incompatible with their\npublic acknowledgment.\n\nThere is the same kind of fluctuation in his aspect towards social\nquestions and duties. He has not lost the kindness that used to make[[ him]]
+   earlier: ... up his mind to do without money\nbecause he prefers something else, Mixtus is with him immediately,\ncordially concurring in the supreme value of mind and genius, which\nindeed make[[ his]]
+-- sample 6 t=148 KL=0.07 label='man' base: 'man' p=0.500 H=0.90 | method: 'lip' p=0.606 p(base top1)=3.24e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... toward the Quai Francois Joseph. He slipped through the barrier\ngate, signaled clumsily to a boatman, crawled under the drunken little\nawning of the dinghy, and steered a lands[[man]]
+-- sample 32 t=38 KL=0.07 label=' may' base: ' is' p=0.249 H=5.00 | method: ' is' p=0.167 p(base top1)=1.67e-01 | match_len=2 dist=2737 copy_hit=False
+   context: ... welfare? Well and good. But the sort of public spirit that\nscamps its bread-winning work, whether with the trowel, the pen, or the\noverseeing brain, that it[[ may]]
+   earlier: ...admiration for pattern and workmanship. Arguing analogically, and\nlooking for this tendency of the Fijian or Hawaian male in the eminent\nEuropean, we must suppose that it[[ exhibits]]
+-- sample 32 t=232 KL=0.06 label='from' base: 'that' p=0.940 H=0.25 | method: 'that' p=0.824 p(base top1)=8.24e-01 | match_len=1 dist=15 copy_hit=False
+   context: ... teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\nseem to be still hopeful that it will follow as a necessary consequence\n[[from]]
+   earlier: ... of morals in popular speech, it is very\nlittle insisted on by public teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\n[[se]]
+-- sample 23 t=231 KL=0.06 label='uff' base: 'uf' p=0.524 H=1.95 | method: 'uf' p=0.485 p(base top1)=4.85e-01 | match_len=2 dist=79 copy_hit=False
+   context: ... reaching the highest ground, the\nview was exceedingly wild. Much of the rock appeared as if it had only\njust been cooled from a state of fusion; there was also a quantity of\nt[[uff]]
+   earlier: ... and _en route_\ntowards the hills, for the purpose of shooting loted, as they call a\nspecies of deer found here. The ground in the neighbourhood of Wedyen is\nt[[ossed]]
+-- sample 29 t=227 KL=0.06 label=' objects' base: ' objects' p=0.867 H=0.39 | method: ' objects' p=0.952 p(base top1)=9.52e-01 | match_len=2 dist=234 copy_hit=True
+   context: .... He has long been wont to feel bashful about his\nformer religion; as if it were an old attachment having consequences\nwhich he did not abandon but kept in decent privacy, his avowed[[ objects]]
+   earlier: .... He has long been wont to\nfeel bashful about his former religion; as if it were an old attachment\nhaving consequences which he did not abandon but kept in decent privacy,\nhis avowed[[ objects]]
+-- sample 16 t=93 KL=0.05 label=' countries' base: ' countries' p=0.600 H=1.04 | method: ' countries' p=0.445 p(base top1)=4.45e-01 | match_len=4 dist=1170 copy_hit=True
+   context: ..., men get used to their misery,\nand hug their chains.\n\nThe Jews, at times, though but very rarely, avail themselves of their\nprivilege of four wives granted them in Mahometan[[ countries]]
+   earlier: ...dependence of the\nImperial authority, but they usually attach themselves to certain Berber\nchieftains who protect them, and whose standards they follow.\n\nThese are the only Jews in Mahometan[[ countries]]
+-- sample 7 t=169 KL=0.05 label=' Gl' base: ' He' p=0.474 H=1.62 | method: ' Hey' p=0.362 p(base top1)=3.62e-01 | match_len=1 dist=105 copy_hit=False
+   context: ...I say, Hackh, if you don't mind, you might as well cheer\nup. From now on, it's pure heads and tails. We're all under fire\ntogether."[[ Gl]]
+   earlier: ... halted him with a new.\n\n"Is the water safe?" he called.\n\nHeywood answered impatiently from his bedroom.\n\n"Nothing safe in this world, Mr. Hackh. User's risk."[[ An]]
+-- sample 46 t=32 KL=0.05 label='-no' base: '-night' p=0.489 H=0.81 | method: '-day' p=0.641 p(base top1)=6.41e-01 | match_len=2 dist=3631 copy_hit=False
+   context: ... name just as they were taking her away, with the result\nalready known to the reader.\n\nBarney was intensely interested.\n\n"An' thot wur her Oi saw in th' parade to[[-no]]
+   earlier: ... know; perhaps I may, when I'm too sick to be otherwise. Are you\ngoing to get up?"\n\n"No."\n\n"Do you mean to stay in bed?"\n\n"Yes."\n\n"And miss the parade to[[-night]]
+-- sample 47 t=69 KL=0.05 label=' the' base: '\\n' p=0.561 H=0.70 | method: ' the' p=0.592 p(base top1)=4.07e-01 | match_len=1 dist=145 copy_hit=True
+   context: ... the blow did not\nfall.\n\nFrank was a remarkably good shot, and his revolver was in his hand. That\nhand was flung upward to the opening in the panel, and he fired into[[ the]]
+   earlier: ...Well, I'll try this!"\n\nHe hurled himself against the door, but it remained firm.\n\nThere were feet on the stairs; the desperadoes were coming.\n\nAt that moment he looked into[[ the]]
+-- sample 4 t=62 KL=0.04 label='ian' base: 'ian' p=0.451 H=2.40 | method: 'ian' p=0.339 p(base top1)=3.39e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... said to bear a striking\nresemblance to the late Stephen A. Douglas, and seldom conversed with\nany one without informing them of the fact. He was one of the original\nJackson[[ian]]
+
+==== noise:scale=0.2,target=v,seed=0   (top 12 tokens by KL)
+-- sample 2 t=26 KL=26.43 label='      ' base: ' *' p=0.597 H=0.84 | method: '      ' p=1.000 p(base top1)=7.84e-13 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 24 t=214 KL=2.00 label='B' base: 'rain' p=0.628 H=2.76 | method: 's' p=0.097 p(base top1)=2.45e-02 | match_len=2 dist=43 copy_hit=False
+   context: ... to the hill of Ghamart, near Carthage, a red heifer to be\nslaughtered, in order to appease the displeasure of Deity; and when the\n[[B]]
+   earlier: ... times,\noxen are immolated to God, but not to Moorish princes, "to appease an\noffended potentate." One spring, when there was a great drought, the\n[[people]]
+-- sample 32 t=232 KL=1.80 label='from' base: 'that' p=0.940 H=0.25 | method: 'of' p=0.866 p(base top1)=1.17e-01 | match_len=1 dist=15 copy_hit=False
+   context: ... teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\nseem to be still hopeful that it will follow as a necessary consequence\n[[from]]
+   earlier: ... of morals in popular speech, it is very\nlittle insisted on by public teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\n[[se]]
+-- sample 26 t=54 KL=1.23 label='-fl' base: 'fl' p=0.946 H=0.27 | method: 'st' p=0.746 p(base top1)=2.42e-01 | match_len=1 dist=506 copy_hit=False
+   context: ... scanty relics of our forests, and are thankful if a\nbush is left of the old hedgerow. A crumbling bit of wall where the\ndelicate ivy-leaved toad[[-fl]]
+   earlier: ...aster regions of the earth which keep an indifferent\naspect in the presence of men's toil and devices. What does it signify\nthat a lilliputian train passes over a viad[[uct]]
+-- sample 6 t=83 KL=0.77 label='unted' base: 'unted' p=0.910 H=0.38 | method: 'ub' p=0.624 p(base top1)=3.34e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ...emptory, like an\nemployer of men.\n\n"There are none, sir," answered an amiable clerk, not at all impressed.\n\nAbashed once more in the polyglot street, still da[[unted]]
+-- sample 61 t=144 KL=0.73 label=' level' base: ' spot' p=0.182 H=3.17 | method: ' spot' p=0.232 p(base top1)=2.32e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... and the pan was quite empty except for a few pin-points of\n"color," almost exactly the quantity he found before. He washed another\npan with the same result. Another taken from a different[[ level]]
+-- sample 30 t=196 KL=0.71 label='ang' base: 'ang' p=0.977 H=0.11 | method: 'an' p=0.562 p(base top1)=4.38e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ... desire for information on a point of interest. Nevertheless,\nthere was a murmur the reverse of delighted, and the feelings of some\neminent animals were too strong for them: the Orang-out[[ang]]
+-- sample 46 t=45 KL=0.71 label=' did' base: ' caught' p=0.408 H=1.65 | method: ' fl' p=0.586 p(base top1)=4.25e-02 | match_len=2 dist=6286 copy_hit=False
+   context: ...already known to the reader.\n\nBarney was intensely interested.\n\n"An' thot wur her Oi saw in th' parade to-noight?"\n\n"Yes."\n\n"She flung ye some flowers?"\n\n"She[[ did]]
+   earlier: ...found the Queen of Flowers!" exploded Scotch. "You saved her life\nat the risk of your own, but you don't know her from Adam."\n\n"She knows me."\n\n"How is that?"\n\n"She[[ spoke]]
+-- sample 46 t=97 KL=0.63 label='uck' base: 'uck' p=0.563 H=2.39 | method: 'art' p=0.172 p(base top1)=1.18e-01 | match_len=2 dist=1419 copy_hit=False
+   context: ... it here, although it\nis somewhat crushed."\n\n"Ah, Frankie, me b'y, it's a shly dog ye are! Th' girruls wur foriver\ngetting sht[[uck]]
+   earlier: .... "Give 'em glory, Barney!"\n\n"Hurro!" shouted the Irish youth. "Th' United Shtates an' Ould Oireland\nforiver! Nothing can sht[[and]]
+-- sample 4 t=62 KL=0.60 label='ian' base: 'ian' p=0.451 H=2.40 | method: ' men' p=0.435 p(base top1)=9.70e-02 | match_len=0 dist=-1 copy_hit=False
+   context: ... said to bear a striking\nresemblance to the late Stephen A. Douglas, and seldom conversed with\nany one without informing them of the fact. He was one of the original\nJackson[[ian]]
+-- sample 7 t=169 KL=0.57 label=' Gl' base: ' He' p=0.474 H=1.62 | method: ' Hey' p=0.712 p(base top1)=1.24e-01 | match_len=1 dist=105 copy_hit=False
+   context: ...I say, Hackh, if you don't mind, you might as well cheer\nup. From now on, it's pure heads and tails. We're all under fire\ntogether."[[ Gl]]
+   earlier: ... halted him with a new.\n\n"Is the water safe?" he called.\n\nHeywood answered impatiently from his bedroom.\n\n"Nothing safe in this world, Mr. Hackh. User's risk."[[ An]]
+-- sample 23 t=231 KL=0.56 label='uff' base: 'uf' p=0.524 H=1.95 | method: 'uf' p=0.242 p(base top1)=2.42e-01 | match_len=2 dist=79 copy_hit=False
+   context: ... reaching the highest ground, the\nview was exceedingly wild. Much of the rock appeared as if it had only\njust been cooled from a state of fusion; there was also a quantity of\nt[[uff]]
+   earlier: ... and _en route_\ntowards the hills, for the purpose of shooting loted, as they call a\nspecies of deer found here. The ground in the neighbourhood of Wedyen is\nt[[ossed]]
+
+==== tiered:chain=cpu:kivi4,block=64   (top 12 tokens by KL)
+-- sample 2 t=26 KL=31.30 label='      ' base: ' *' p=0.597 H=0.84 | method: '      ' p=1.000 p(base top1)=2.20e-15 | match_len=9 dist=60 copy_hit=True
+   context: ..., were the next hotels to be visited by the fiery\nelement. These hotels, though small, were well patronized at the time\nof their destruction.\n\n       *       *       *       *[[      ]]
+   earlier: ...parlor and barroom the second session of the territorial legislature\nwas held, and the supreme court of the territory also used it for\nseveral terms.\n\n       *       *       *       *[[      ]]
+-- sample 32 t=232 KL=0.49 label='from' base: 'that' p=0.940 H=0.25 | method: 'that' p=0.489 p(base top1)=4.89e-01 | match_len=1 dist=15 copy_hit=False
+   context: ... teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\nseem to be still hopeful that it will follow as a necessary consequence\n[[from]]
+   earlier: ... of morals in popular speech, it is very\nlittle insisted on by public teachers, at least in the only effective\nway--by tracing the continuous effects of ill-done work. Some of them\n[[se]]
+-- sample 20 t=5 KL=0.42 label='\\n' base: '\\n' p=0.591 H=0.70 | method: '\\n' p=0.922 p(base top1)=9.22e-01 | match_len=3 dist=7407 copy_hit=False
+   context: ...rbegh, along the route from Fez to Morocco, is a small town,\nbut was formerly of considerable importance.\n\nA famous market for grain is held here, which is attended by the tribe[[\n]]
+   earlier: ... most pleasant town, blessed with a pure and serene air.\nThe city of Miknas is both large and finely built, of considerable\ninterest and of great antiquity. It was founded by the tribe[[ of]]
+-- sample 33 t=2 KL=0.29 label='\\n' base: '\\n' p=0.832 H=0.48 | method: ',\\n' p=0.526 p(base top1)=4.64e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ...olders in the United States counted the\ncurse on Ham a justification of <DW64> slavery, so the curse on the Jews\nwas counted a justification for hindering them from pursuing agriculture[[\n]]
+-- sample 49 t=8 KL=0.21 label=' faces' base: '\\n' p=0.529 H=1.89 | method: ' girl' p=0.355 p(base top1)=2.44e-01 | match_len=2 dist=1017 copy_hit=False
+   context: ..., to the trunk of a tree.\n\nThe girl, with her hands bound behind her back, was standing near the\nman who was tied to the tree, and the firelight fell fairly on the[[ faces]]
+   earlier: ... seem in the least disturbed.\n\n"What are your nerves made of?" demanded Professor Scotch, in a shaking\ntone of voice. "They must be iron!"\n\n"Hark!"\n\nFrank's hand fell on the[[ professor]]
+-- sample 19 t=206 KL=0.14 label='-W' base: ' Wal' p=0.374 H=1.69 | method: '\\n' p=0.542 p(base top1)=5.42e-01 | match_len=1 dist=3101 copy_hit=False
+   context: ... is a large salt lake. Saffee is one and a half day's\njourney from Mogador.\n\nEquidistant between Mazagran and Saffee is the small town of El[[-W]]
+   earlier: ... this part of ancient Mauritania by two bunches of\ngrapes, so that, after nearly three thousand years, the place has\nretained its peculiarity of producing abundant vines, El[[-A]]
+-- sample 7 t=13 KL=0.13 label=' all' base: ' his' p=0.278 H=1.72 | method: ' his' p=0.331 p(base top1)=3.31e-01 | match_len=0 dist=-1 copy_hit=False
+   context: ..., blushing, prepared\nto descend into the gloomy vault of ablution. Charcoal fumes, however,\nand the glow of a brazier on the dark floor below, not only revived[[ all]]
+-- sample 63 t=48 KL=0.12 label='aming' base: 'aming' p=0.624 H=0.84 | method: 'eds' p=0.572 p(base top1)=3.93e-01 | match_len=2 dist=1503 copy_hit=True
+   context: ... and found himself among the straw\nand chips of the stable-yard and woodshed. Still uncertain what to do,\nhe mechanically passed before the long shed which served as temporary\nstalls for the ste[[aming]]
+   earlier: ...\nas with a coating of plaster of Paris; the harness of the horses,\nand even the reins, stood out over their steaming backs like white\ntrappings. In five minutes more the ste[[aming]]
+-- sample 14 t=47 KL=0.11 label=' speed' base: ' speed' p=0.731 H=1.07 | method: ' speed' p=0.514 p(base top1)=5.14e-01 | match_len=1 dist=481 copy_hit=False
+   context: ... Wutzler. Must mean something."\n\nFor all that, the painted lines remained a stubborn puzzle.\n\n"Something, yes. But what?" The padre pulled out a cigar, and smoking\nat top[[ speed]]
+   earlier: ... ears long\ndeafened, the wide stillness had the effect of another sound, never\nheard before. Even when disturbed by the flutter of birds darting from\ntop to dense green top[[ of]]
+-- sample 60 t=43 KL=0.11 label='self' base: 'self' p=0.695 H=1.44 | method: 'self' p=0.483 p(base top1)=4.83e-01 | match_len=3 dist=46 copy_hit=False
+   context: ... ez me--ef she does, I dunno!--but when ye talk o' me givin'\nup my kindred, and sling such hogwash ez 'ongrateful' and '[[self]]
+   earlier: ... yet with a\ncertain dignity that Brice had never noticed before, "what's between you\nand Flo, and what rights she has fer thinkin' ye 'ez selfish' and '[[ez]]
+-- sample 55 t=10 KL=0.10 label=' accurate' base: '\\n' p=0.588 H=2.21 | method: '\\n' p=0.730 p(base top1)=7.30e-01 | match_len=1 dist=25 copy_hit=False
+   context: ... buffetings which he had to endure at the\nhands of fortune, and partly from the preponderance which had been given\nto the rational side of his mind by long habits of sedulous and[[ accurate]]
+   earlier: ... sprang not from\nany original want of impressionableness or sensibility of nature, but\npartly from the relentless buffetings which he had to endure at the\nhands of fortune, and[[ partly]]
+-- sample 44 t=124 KL=0.09 label='Win' base: 'Win' p=0.618 H=0.72 | method: 'rev' p=0.587 p(base top1)=4.03e-01 | match_len=3 dist=4110 copy_hit=True
+   context: ...ering\ndown at them.\n\n"Awaken!" cried this man, in a loud voice. "You are in great danger!"\n\nThe cry aroused every sleeper, and Bushnell started up with his\n[[Win]]
+   earlier: ...nell. "Ef he's thar,\nwe'll take an interest in ther case, you bet yer boots!"\n\nInto the hotel he dashed, and, in a moment, he returned with his\n[[Win]]
