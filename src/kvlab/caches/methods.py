@@ -334,6 +334,15 @@ ALIASES = {
 }
 
 
+def _register_extra():
+    # other method families live in their own files
+    from kvlab.caches.lowrank import LowRank
+    from kvlab.caches.merge import Merge
+    from kvlab.caches.pyramid import PyramidKV
+
+    REGISTRY.update({"lowrank": LowRank, "pyramid": PyramidKV, "merge": Merge})
+
+
 def parse(spec: str) -> Method:
     """'kivi:bits=2,group=32' -> KIVI(params={...})"""
     spec = ALIASES.get(spec, spec)
@@ -348,6 +357,8 @@ def parse(spec: str) -> Method:
                 params[key] = float(val)
             except ValueError:
                 params[key] = val
+    if name not in REGISTRY:
+        _register_extra()
     if name not in REGISTRY:
         raise ValueError(f"unknown method {name!r}, have {sorted(REGISTRY)}")
     return REGISTRY[name](name=spec, params=params)

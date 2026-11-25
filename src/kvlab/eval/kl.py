@@ -64,6 +64,7 @@ def _layer_set(spec, n):
 def run_method(model, cache, method, cont_ids, ctx_len, device, scores=None):
     """Apply `method` to a copy of `cache` and return logits for `cont_ids`."""
     cache = copy.deepcopy(cache)
+    scoring.KEY_BIAS.clear()  # methods that mask slots set this in apply()
     kv_len = ctx_len
     nbytes = 0.0
     # only=L / skip=L restrict a (non evicting) method to some layers. Several
@@ -89,7 +90,18 @@ def run_method(model, cache, method, cont_ids, ctx_len, device, scores=None):
         attention_mask=mask,
         use_cache=True,
     )
+    scoring.KEY_BIAS.clear()
     return out.logits[0], nbytes, kv_len
+
+
+def calib_samples(tok, text: str, length: int, n: int, reserved: int) -> torch.Tensor:
+    """Calibration sequences taken from the end of the text, so they never
+    overlap the first `reserved` tokens used for evaluation."""
+    ids = tok(text, return_tensors="pt").input_ids[0]
+    start = len(ids) - n * length
+    if start < reserved:
+        raise ValueError(f"not enough text for calibration: {len(ids)} tokens, {reserved} reserved")
+    return ids[start:].view(n, length)
 
 
 def git_commit() -> str:
@@ -112,6 +124,8 @@ def main(argv=None):
     ap.add_argument("--dtype", default="bfloat16")
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", default="results")
+    ap.add_argument("--calib-samples", type=int, default=16)
+    ap.add_argument("--calib-len", type=int, default=2048)
     args = ap.parse_args(argv)
 
     device = pick_device(args.device)
@@ -121,7 +135,16 @@ def main(argv=None):
     model = model.to(device).eval()
 
     methods = [parse(m) for m in args.methods]
-    samples = make_samples(tok, load_text(args.dataset), args.context + args.cont + 1, args.samples)
+    text = load_text(args.dataset)
+    samples = make_samples(tok, text, args.context + args.cont + 1, args.samples)
+    calib_meta = None
+    if any(getattr(m, "needs_calibration", False) for m in methods):
+        # methods with a learned basis (low rank) fit it on separate text
+        calib = calib_samples(tok, text, args.calib_len, args.calib_samples, samples.numel())
+        for m in methods:
+            if getattr(m, "needs_calibration", False):
+                m.calibrate(model, calib, device)
+        calib_meta = {"samples": args.calib_samples, "len": args.calib_len, "source": f"{args.dataset} tail"}
 
     acc = {m.name: {"stats": [], "bytes": 0.0, "kv_len": 0} for m in methods}
     full_bytes = 0.0
@@ -132,7 +155,7 @@ def main(argv=None):
         cont = s[:, args.context : args.context + args.cont]
         labels = s[0, args.context + 1 : args.context + args.cont + 1]
 
-        rec = scoring.Recorder(window=32, accumulate=any(m.name.startswith("h2o") or "policy=score" in m.name for m in methods))
+        rec = scoring.Recorder(window=32, accumulate=any(m.name.startswith("h2o") or "policy=score" in m.name or getattr(m, "needs_acc", False) for m in methods))
         need = any(m.needs_scores for m in methods)
         with torch.no_grad(), scoring.recording(rec) if need else contextlib.nullcontext():
             pre = model(input_ids=ctx, use_cache=True)
@@ -153,6 +176,9 @@ def main(argv=None):
         row = {"method": m.name, **summarize(a["stats"])}
         row["kv_bytes_ratio"] = a["bytes"] / full_bytes
         row["kv_len"] = a["kv_len"]
+        if hasattr(m, "report"):
+            # extra per method numbers (e.g. bytes without the low rank basis)
+            row.update(m.report(full_bytes))
         # mean KL as a function of position in the continuation
         row["kl_by_pos"] = torch.stack([st["kl"] for st in a["stats"]]).mean(0).tolist()
         results.append(row)
@@ -173,6 +199,7 @@ def main(argv=None):
         "gpu": torch.cuda.get_device_name() if device == "cuda" else platform.processor(),
         "commit": git_commit(),
         "seconds": round(time.time() - t0, 1),
+        "calib": calib_meta,
     }
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
