@@ -38,7 +38,7 @@ def test_old_and_new_rows_both_print(tmp_path, capsys):
     t.quant()
     out = capsys.readouterr().out
     line = [x for x in out.splitlines() if x.startswith("| H2O 25%")][0]
-    new, old = line.split(" | ")[2:4]
+    new, old = [c.strip(" |") for c in line.split(" | ")[2:4]]
     assert new.startswith("0.03 [") and old == "0.03"  # old file: point value, no CI
     t.sig()
     out = capsys.readouterr().out
