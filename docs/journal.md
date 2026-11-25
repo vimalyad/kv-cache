@@ -363,3 +363,60 @@ Mean KL (top-1 agreement), 2048 context
 - The quantized numbers are not meaningful yet. Codecs ran block by block
   (about 18k tiny kernel launches at 32k), so launch overhead dominated and
   the saved bytes did not show. Batched version committed and rerunning.
+
+## 2026-11-26: lost runs redone, score_norm placement, batched latency
+
+The first box hit its 8h TTL before the score_norm and batched latency
+results were pulled, so they were lost (GPU boxes are ephemeral). Added
+`box.py await`, which waits for the done marker and pulls right away, and
+reran both on a new box. Raw output:
+`results/kl_Qwen2.5-7B_pg19_c8192_1795632381.json`, the Qwen3-8B file from
+the same run, and `results/tier_latency_Qwen3-8B_1795633083.json`.
+
+### Placement policy, fixed (8k context, mean KL)
+
+| chain | mem | model | raw score | recency | score_norm |
+|---|---|---|---|---|---|
+| bf16 25% > drop | 0.25 | Qwen2.5-7B | 0.313 | 0.069 | **0.062** |
+| | | Qwen3-8B | 0.370 | 0.093 | **0.082** |
+| bf16 10% > kivi4 40% > drop | 0.22 | Qwen2.5-7B | 0.258 | 0.032 | **0.026** |
+| | | Qwen3-8B | - | 0.043 | **0.033** |
+| bf16 10% > kivi4 40% > kivi2 | 0.31 | Qwen2.5-7B | 0.030 | 0.015 | **0.013** |
+| | | Qwen3-8B | - | 0.022 | **0.017** |
+| all kivi4 | 0.30 | Qwen2.5-7B | | **0.0021** | |
+| | | Qwen3-8B | | **0.0046** | |
+
+- With per query normalization, attention based placement beats recency by
+  10 to 25% on both models. Raw accumulated attention was 4 to 10x worse
+  than recency.
+- Uniform 4 bit is still best by a wide margin at about 0.30 memory (5 to 7x
+  lower KL than the best chain). A precision hierarchy only pays off when
+  memory is below what uniform 4 bit needs. Below that, quantizing cold
+  blocks (kivi2) beats dropping them at every budget we tried.
+- Heavy tails again on Qwen3-8B at 8k: every chain, even all-kivi4, has max
+  KL 24 to 35 while the mean is 0.005 to 0.09. Worth a dedicated look.
+
+### Restore latency, batched codecs (Qwen3-8B, H100, pinned CPU, local disk)
+
+| ctx | full KV | recompute | bf16 from CPU | kivi4 from CPU | kivi2 from CPU | bf16 from disk | kivi4 from disk | kivi2 from disk |
+|---|---|---|---|---|---|---|---|---|
+| 2k | 288 MiB | 71 ms | 6 | 6 | 9 | 234 | 122 | 106 |
+| 8k | 1152 MiB | 296 ms | 22 | 18 | 17 | 729 | 222 | 166 |
+| 32k | 4608 MiB | 1591 ms | 87 | 66 | 57 | 10213 | 740 | 433 |
+
+- Batching fixed the CPU path. The first run took 4135 ms to restore kivi4
+  at 32k; batched it takes 66 ms (63x faster). Restoring from pinned CPU
+  memory is about 18x faster than recomputing at 32k, and the quantized
+  codecs are a bit faster than bf16 (fewer bytes over PCIe, cheap dequant).
+- Disk: at 2k and 8k, compressed disk restores are 1.3 to 1.8x faster than
+  recomputing at 8k, and bf16 from disk is slower than recomputing. At 32k
+  kivi2 from disk (433 ms) is 3.7x faster than recomputing.
+- **The 32k disk numbers for bf16 / int8 do not add up** (10.2 s and 11.9 s,
+  against 0.74 s for kivi4 with 1/3 the bytes). That is 200 to 450 MB/s
+  against about 1.8 GB/s, so something other than bandwidth is going on:
+  page cache state, write back of the just written files, or sandbox disk
+  throttling. posix_fadvise(DONTNEED) is not a guarantee. Until disk reads
+  use O_DIRECT (or files are written, synced and dropped well before
+  timing), treat the disk column as preliminary. The CPU column is solid.
+- One more caveat: dequant here is a separate pass. A fused kernel would
+  read the low bit data inside attention and skip materializing bf16.

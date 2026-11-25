@@ -21,13 +21,24 @@ quantization, eviction and tiered caches*
      spreads the constant offset over every quantization group.
    - Per channel keys (KIVI) are immune.
    - Centering (subtract the per channel mean, which costs almost nothing) is
-     the direct fix. *(results pending)*
+     the direct fix: Qwen2.5-7B int4 4.84 -> 0.0034 at the same memory, and
+     Hadamard + centering 0.0022. Hadamard + centering is the safest int4
+     recipe across all 7 families.
    - Keeping the first and last layers in bf16 also works (900x lower KL for
      5% more memory).
 5. Eviction: H2O < SnapKV < StreamingLLM on continuation KL, consistent across
    models and context lengths. Every eviction method has a heavy tail (max KL
    10-28).
-6. Tiered caches: placement decides quality, not just latency. *(pending)*
+6. Tiered caches: placement decides quality, not just latency.
+   - Uniform 4 bit beats bf16/4/2 bit precision chains at the same memory
+     (5-7x lower KL). Hierarchies only pay off below that budget, and there
+     quantizing cold blocks beats dropping them.
+   - Attention based placement needs per query normalization. Raw
+     accumulated attention drops recent blocks and is 4-10x worse than
+     recency. Normalized, it beats recency by 10-25%.
+   - Restoring from pinned CPU is ~18x faster than recomputing at 32k on an
+     H100. Compressed disk restores beat recomputing at 8k+ (disk numbers
+     still preliminary).
 
 ## Sections
 
