@@ -130,7 +130,7 @@ def main(argv=None):
         cont = s[:, args.context : args.context + args.cont]
         labels = s[0, args.context + 1 : args.context + args.cont + 1]
 
-        rec = scoring.Recorder(window=32, accumulate=any(m.name.startswith("h2o") for m in methods))
+        rec = scoring.Recorder(window=32, accumulate=any(m.name.startswith("h2o") or "policy=score" in m.name for m in methods))
         need = any(m.needs_scores for m in methods)
         with torch.no_grad(), scoring.recording(rec) if need else contextlib.nullcontext():
             pre = model(input_ids=ctx, use_cache=True)

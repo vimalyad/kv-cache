@@ -82,6 +82,10 @@ class Method:
     # does it need attention scores from prefill (see scoring.py)
     needs_scores: ClassVar[bool] = False
 
+    def __post_init__(self):
+        # defined here so the dataclass __init__ calls it for subclasses too
+        pass
+
     def apply(self, layer: int, k: torch.Tensor, v: torch.Tensor, ctx: dict):
         return k, v, None
 
@@ -239,11 +243,51 @@ class H2O(Method):
         return _gather(k, idx), _gather(v, idx), idx
 
 
+class Tiered(Method):
+    """KV split into blocks spread over a chain of tiers, each with its own
+    codec (see kvlab/tiers/store.py). Spec example:
+
+        tiered:chain=cuda:bf16:0.1>cpu:kivi4:0.4>disk:kivi2,policy=recency,block=64
+
+    policy=score ranks blocks by accumulated attention (H2O scores).
+    """
+
+    def __post_init__(self):
+        from kvlab.tiers.store import parse_chain
+
+        self.tiers = parse_chain(str(self.params["chain"]))
+        self.policy = self.params.get("policy", "recency")
+        self.block = int(self.params.get("block", 64))
+        # instance level overrides of the class flags
+        self.evicts = any(t.codec.name == "drop" for t in self.tiers)
+        self.needs_scores = self.policy == "score"
+        self.last_bytes = None
+
+    def apply(self, layer, k, v, ctx):
+        from kvlab.tiers.store import TieredLayer, assign_blocks
+
+        S = k.shape[-2]
+        n = S // self.block
+        scores = None
+        if self.policy == "score":
+            acc = ctx["acc"][layer][0].sum(0)  # sum over kv heads -> [S]
+            scores = acc[: n * self.block].view(n, self.block).sum(-1).tolist()
+        assignment = assign_blocks(n, self.tiers, self.policy, scores)
+        store = TieredLayer(k, v, self.tiers, self.block, assignment)
+        self.last_bytes = store.bytes_by_tier()
+        k2, v2, idx = store.materialize(k.device, k.dtype)
+        return k2, v2, idx
+
+    def bytes_per_layer(self, k, v):
+        return float(sum(self.last_bytes.values()))
+
+
 REGISTRY = {
     "identity": Identity,
     "quant": PerTokenQuant,
     "kivi": KIVI,
     "had": HadamardQuant,
+    "tiered": Tiered,
     "window": Window,
     "streaming": StreamingLLM,
     "snapkv": SnapKV,
@@ -269,7 +313,13 @@ def parse(spec: str) -> Method:
     params = {}
     for kv in filter(None, rest.split(",")):
         key, _, val = kv.partition("=")
-        params[key] = int(val) if val.lstrip("-").isdigit() else val
+        if val.lstrip("-").isdigit():
+            params[key] = int(val)
+        else:
+            try:
+                params[key] = float(val)
+            except ValueError:
+                params[key] = val
     if name not in REGISTRY:
         raise ValueError(f"unknown method {name!r}, have {sorted(REGISTRY)}")
     return REGISTRY[name](name=spec, params=params)
