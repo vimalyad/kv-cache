@@ -21,7 +21,7 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from kvlab.caches.methods import parse
-from kvlab.metrics.divergence import summarize, token_kl
+from kvlab.metrics.divergence import summarize, token_stats
 
 
 def pick_device(name: str | None) -> str:
@@ -105,15 +105,14 @@ def main(argv=None):
     methods = [parse(m) for m in args.methods]
     samples = make_samples(tok, load_text(args.dataset), args.context + args.cont + 1, args.samples)
 
-    acc = {m.name: {"base": [], "test": [], "kl": [], "bytes": 0.0, "kv_len": 0} for m in methods}
-    labels_all = []
+    acc = {m.name: {"stats": [], "bytes": 0.0, "kv_len": 0} for m in methods}
     full_bytes = 0.0
     t0 = time.time()
     for s in samples:
         s = s.to(device).unsqueeze(0)
         ctx = s[:, : args.context]
         cont = s[:, args.context : args.context + args.cont]
-        labels_all.append(s[0, args.context + 1 : args.context + args.cont + 1])
+        labels = s[0, args.context + 1 : args.context + args.cont + 1]
 
         with torch.no_grad():
             pre = model(input_ids=ctx, use_cache=True)
@@ -124,21 +123,17 @@ def main(argv=None):
         for m in methods:
             test, nb, kv_len = run_method(model, cache, m, cont, args.context, device)
             a = acc[m.name]
-            a["base"].append(base.float().cpu())
-            a["test"].append(test.float().cpu())
-            a["kl"].append(token_kl(base, test).cpu())
+            a["stats"].append(token_stats(base, test, labels))
             a["bytes"], a["kv_len"] = nb, kv_len
 
-    labels = torch.cat(labels_all).cpu()
     results = []
     for m in methods:
         a = acc[m.name]
-        kl = torch.cat(a["kl"])
-        row = {"method": m.name, **summarize(kl, torch.cat(a["base"]), torch.cat(a["test"]), labels)}
+        row = {"method": m.name, **summarize(a["stats"])}
         row["kv_bytes_ratio"] = a["bytes"] / full_bytes
         row["kv_len"] = a["kv_len"]
         # mean KL as a function of position in the continuation
-        row["kl_by_pos"] = torch.stack(a["kl"]).mean(0).tolist()
+        row["kl_by_pos"] = torch.stack([st["kl"] for st in a["stats"]]).mean(0).tolist()
         results.append(row)
         print(
             f"{m.name:40s} kl_mean={row['kl_mean']:.5f} p99={row['kl_p99']:.4f} "
