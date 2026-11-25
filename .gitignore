@@ -8,3 +8,6 @@ results/raw/
 *.pt
 *.safetensors
 .cache/
+.daytona_box
+.daytona_lastlog
+logs/
