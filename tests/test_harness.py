@@ -100,3 +100,10 @@ def test_score_based_eviction_runs():
     for spec in ["snapkv:budget=16,window=8", "h2o:budget=16,recent=8"]:
         out, _, kv_len = run_method(model, cache, parse(spec), ids[:, 40:], 40, "cpu", sc)
         assert kv_len == 16 and torch.isfinite(out).all()
+
+
+def test_method_flags_survive_construction():
+    assert parse("snapkv:budget=8").needs_scores and parse("snapkv:budget=8").evicts
+    assert parse("h2o:budget=8").needs_scores
+    assert parse("streaming:budget=8").evicts and not parse("streaming:budget=8").needs_scores
+    assert not parse("int4").evicts

@@ -1,0 +1,270 @@
+{
+ "model": "Qwen/Qwen2.5-0.5B",
+ "tokens": 2048,
+ "layers": [
+  {
+   "layer": 0,
+   "k_chan_ratio_max": 14.764705657958984,
+   "k_chan_ratio_mean": 13.964631080627441,
+   "k_absmax": 130.0,
+   "k_tok_absmax_median": 125.5,
+   "v_chan_ratio_max": 4.819277286529541,
+   "v_chan_ratio_mean": 3.511911392211914,
+   "v_absmax": 0.29296875,
+   "v_tok_absmax_median": 0.09716796875
+  },
+  {
+   "layer": 1,
+   "k_chan_ratio_max": 31.16883087158203,
+   "k_chan_ratio_mean": 17.500078201293945,
+   "k_absmax": 150.0,
+   "k_tok_absmax_median": 19.875,
+   "v_chan_ratio_max": 3.826923131942749,
+   "v_chan_ratio_mean": 2.7226219177246094,
+   "v_absmax": 3.109375,
+   "v_tok_absmax_median": 1.453125
+  },
+  {
+   "layer": 2,
+   "k_chan_ratio_max": 9.970443725585938,
+   "k_chan_ratio_mean": 9.465221405029297,
+   "k_absmax": 63.25,
+   "k_tok_absmax_median": 42.0,
+   "v_chan_ratio_max": 2.6613545417785645,
+   "v_chan_ratio_mean": 2.3990001678466797,
+   "v_absmax": 2.6875,
+   "v_tok_absmax_median": 1.0390625
+  },
+  {
+   "layer": 3,
+   "k_chan_ratio_max": 4.832369804382324,
+   "k_chan_ratio_mean": 3.9783151149749756,
+   "k_absmax": 26.125,
+   "k_tok_absmax_median": 16.5,
+   "v_chan_ratio_max": 2.670588254928589,
+   "v_chan_ratio_mean": 2.4469447135925293,
+   "v_absmax": 3.578125,
+   "v_tok_absmax_median": 1.796875
+  },
+  {
+   "layer": 4,
+   "k_chan_ratio_max": 5.4079999923706055,
+   "k_chan_ratio_mean": 4.718084335327148,
+   "k_absmax": 21.125,
+   "k_tok_absmax_median": 14.5625,
+   "v_chan_ratio_max": 1.517730474472046,
+   "v_chan_ratio_mean": 1.5176372528076172,
+   "v_absmax": 3.34375,
+   "v_tok_absmax_median": 1.3828125
+  },
+  {
+   "layer": 5,
+   "k_chan_ratio_max": 3.1156463623046875,
+   "k_chan_ratio_mean": 2.8666467666625977,
+   "k_absmax": 14.3125,
+   "k_tok_absmax_median": 8.5625,
+   "v_chan_ratio_max": 1.8244274854660034,
+   "v_chan_ratio_mean": 1.67691969871521,
+   "v_absmax": 3.734375,
+   "v_tok_absmax_median": 1.40625
+  },
+  {
+   "layer": 6,
+   "k_chan_ratio_max": 2.254776954650879,
+   "k_chan_ratio_mean": 1.9691150188446045,
+   "k_absmax": 11.0625,
+   "k_tok_absmax_median": 6.15625,
+   "v_chan_ratio_max": 2.0406503677368164,
+   "v_chan_ratio_mean": 1.8497090339660645,
+   "v_absmax": 3.921875,
+   "v_tok_absmax_median": 1.5625
+  },
+  {
+   "layer": 7,
+   "k_chan_ratio_max": 3.019354820251465,
+   "k_chan_ratio_mean": 2.498183250427246,
+   "k_absmax": 14.625,
+   "k_tok_absmax_median": 9.1875,
+   "v_chan_ratio_max": 2.2063491344451904,
+   "v_chan_ratio_mean": 2.1103687286376953,
+   "v_absmax": 4.375,
+   "v_tok_absmax_median": 1.9140625
+  },
+  {
+   "layer": 8,
+   "k_chan_ratio_max": 41.11627960205078,
+   "k_chan_ratio_mean": 21.577877044677734,
+   "k_absmax": 221.0,
+   "k_tok_absmax_median": 9.6875,
+   "v_chan_ratio_max": 2.055776834487915,
+   "v_chan_ratio_mean": 1.898721694946289,
+   "v_absmax": 4.03125,
+   "v_tok_absmax_median": 1.515625
+  },
+  {
+   "layer": 9,
+   "k_chan_ratio_max": 3.8307693004608154,
+   "k_chan_ratio_mean": 3.4221415519714355,
+   "k_absmax": 15.5625,
+   "k_tok_absmax_median": 10.0625,
+   "v_chan_ratio_max": 2.8713693618774414,
+   "v_chan_ratio_mean": 2.3417248725891113,
+   "v_absmax": 5.40625,
+   "v_tok_absmax_median": 2.421875
+  },
+  {
+   "layer": 10,
+   "k_chan_ratio_max": 3.0,
+   "k_chan_ratio_mean": 2.9854772090911865,
+   "k_absmax": 16.5,
+   "k_tok_absmax_median": 9.125,
+   "v_chan_ratio_max": 2.050314426422119,
+   "v_chan_ratio_mean": 1.9655544757843018,
+   "v_absmax": 5.09375,
+   "v_tok_absmax_median": 1.8046875
+  },
+  {
+   "layer": 11,
+   "k_chan_ratio_max": 3.6619718074798584,
+   "k_chan_ratio_mean": 3.0385332107543945,
+   "k_absmax": 16.25,
+   "k_tok_absmax_median": 8.3125,
+   "v_chan_ratio_max": 3.0714285373687744,
+   "v_chan_ratio_mean": 2.572479009628296,
+   "v_absmax": 6.71875,
+   "v_tok_absmax_median": 2.5625
+  },
+  {
+   "layer": 12,
+   "k_chan_ratio_max": 2.781893014907837,
+   "k_chan_ratio_mean": 2.5356006622314453,
+   "k_absmax": 11.375,
+   "k_tok_absmax_median": 7.625,
+   "v_chan_ratio_max": 2.13407826423645,
+   "v_chan_ratio_mean": 2.09537935256958,
+   "v_absmax": 5.96875,
+   "v_tok_absmax_median": 1.8046875
+  },
+  {
+   "layer": 13,
+   "k_chan_ratio_max": 2.768115997314453,
+   "k_chan_ratio_mean": 2.3840579986572266,
+   "k_absmax": 11.9375,
+   "k_tok_absmax_median": 6.3125,
+   "v_chan_ratio_max": 1.7480915784835815,
+   "v_chan_ratio_mean": 1.692795753479004,
+   "v_absmax": 4.09375,
+   "v_tok_absmax_median": 1.8046875
+  },
+  {
+   "layer": 14,
+   "k_chan_ratio_max": 3.2799999713897705,
+   "k_chan_ratio_mean": 2.996687889099121,
+   "k_absmax": 15.375,
+   "k_tok_absmax_median": 9.9375,
+   "v_chan_ratio_max": 1.5808383226394653,
+   "v_chan_ratio_mean": 1.5757594108581543,
+   "v_absmax": 4.6875,
+   "v_tok_absmax_median": 1.8046875
+  },
+  {
+   "layer": 15,
+   "k_chan_ratio_max": 2.914285659790039,
+   "k_chan_ratio_mean": 2.696136474609375,
+   "k_absmax": 12.75,
+   "k_tok_absmax_median": 8.5625,
+   "v_chan_ratio_max": 2.21276593208313,
+   "v_chan_ratio_mean": 2.086902379989624,
+   "v_absmax": 4.875,
+   "v_tok_absmax_median": 2.0625
+  },
+  {
+   "layer": 16,
+   "k_chan_ratio_max": 2.887500047683716,
+   "k_chan_ratio_mean": 2.5627975463867188,
+   "k_absmax": 14.4375,
+   "k_tok_absmax_median": 7.1875,
+   "v_chan_ratio_max": 1.8352941274642944,
+   "v_chan_ratio_mean": 1.63895845413208,
+   "v_absmax": 5.5,
+   "v_tok_absmax_median": 2.046875
+  },
+  {
+   "layer": 17,
+   "k_chan_ratio_max": 3.046025037765503,
+   "k_chan_ratio_mean": 2.9107675552368164,
+   "k_absmax": 12.75,
+   "k_tok_absmax_median": 7.71875,
+   "v_chan_ratio_max": 1.975103735923767,
+   "v_chan_ratio_mean": 1.846308946609497,
+   "v_absmax": 7.4375,
+   "v_tok_absmax_median": 3.390625
+  },
+  {
+   "layer": 18,
+   "k_chan_ratio_max": 2.7607362270355225,
+   "k_chan_ratio_mean": 2.392416477203369,
+   "k_absmax": 14.0625,
+   "k_tok_absmax_median": 7.65625,
+   "v_chan_ratio_max": 1.9139784574508667,
+   "v_chan_ratio_mean": 1.8992969989776611,
+   "v_absmax": 6.125,
+   "v_tok_absmax_median": 2.21875
+  },
+  {
+   "layer": 19,
+   "k_chan_ratio_max": 3.0310559272766113,
+   "k_chan_ratio_mean": 2.9651923179626465,
+   "k_absmax": 15.25,
+   "k_tok_absmax_median": 9.8125,
+   "v_chan_ratio_max": 2.1283421516418457,
+   "v_chan_ratio_mean": 1.9059789180755615,
+   "v_absmax": 6.21875,
+   "v_tok_absmax_median": 2.328125
+  },
+  {
+   "layer": 20,
+   "k_chan_ratio_max": 3.470198631286621,
+   "k_chan_ratio_mean": 3.1576344966888428,
+   "k_absmax": 16.375,
+   "k_tok_absmax_median": 8.625,
+   "v_chan_ratio_max": 1.676595687866211,
+   "v_chan_ratio_mean": 1.5941118001937866,
+   "v_absmax": 12.1875,
+   "v_tok_absmax_median": 4.625
+  },
+  {
+   "layer": 21,
+   "k_chan_ratio_max": 3.726907730102539,
+   "k_chan_ratio_mean": 3.2996954917907715,
+   "k_absmax": 14.5,
+   "k_tok_absmax_median": 7.21875,
+   "v_chan_ratio_max": 1.8632478713989258,
+   "v_chan_ratio_mean": 1.6967754364013672,
+   "v_absmax": 13.625,
+   "v_tok_absmax_median": 6.9375
+  },
+  {
+   "layer": 22,
+   "k_chan_ratio_max": 3.179039239883423,
+   "k_chan_ratio_mean": 2.670264959335327,
+   "k_absmax": 11.375,
+   "k_tok_absmax_median": 5.875,
+   "v_chan_ratio_max": 1.8444443941116333,
+   "v_chan_ratio_mean": 1.6277437210083008,
+   "v_absmax": 20.75,
+   "v_tok_absmax_median": 3.4375
+  },
+  {
+   "layer": 23,
+   "k_chan_ratio_max": 3.037735939025879,
+   "k_chan_ratio_mean": 2.873298406600952,
+   "k_absmax": 13.375,
+   "k_tok_absmax_median": 7.125,
+   "v_chan_ratio_max": 1.6491228342056274,
+   "v_chan_ratio_mean": 1.5798060894012451,
+   "v_absmax": 13.5,
+   "v_tok_absmax_median": 3.546875
+  }
+ ]
+}

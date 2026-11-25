@@ -54,13 +54,26 @@ def make_samples(tok, text: str, length: int, n: int) -> torch.Tensor:
     return ids[: n * length].view(n, length)
 
 
+def _layer_set(spec, n):
+    if spec is None:
+        return None
+    return {int(x) % n for x in str(spec).split("+")}
+
+
 @torch.no_grad()
 def run_method(model, cache, method, cont_ids, ctx_len, device, scores=None):
     """Apply `method` to a copy of `cache` and return logits for `cont_ids`."""
     cache = copy.deepcopy(cache)
     kv_len = ctx_len
     nbytes = 0.0
+    # only=L / skip=L restrict a (non evicting) method to some layers. Several
+    # layers are joined with "+" (skip=0+27). Negative numbers count from the end.
+    n_layers = len(cache.layers)
+    only, skip = _layer_set(method.params.get("only"), n_layers), _layer_set(method.params.get("skip"), n_layers)
     for i, layer in enumerate(cache.layers):
+        if not method.evicts and ((only is not None and i not in only) or (skip is not None and i in skip)):
+            nbytes += (layer.keys.numel() + layer.values.numel()) * layer.keys.element_size()
+            continue
         k, v, idx = method.apply(i, layer.keys, layer.values, {"ctx_len": ctx_len, **(scores or {})})
         layer.keys, layer.values = k, v
         nbytes += method.bytes_per_layer(k, v)

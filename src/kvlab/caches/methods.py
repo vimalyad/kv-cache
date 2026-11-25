@@ -15,6 +15,7 @@ because HF uses one attention mask for all layers. Per layer budgets
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 import torch
 
@@ -58,10 +59,12 @@ class Method:
     name: str = "base"
     params: dict = field(default_factory=dict)
 
+    # Class level flags. They must be ClassVar, otherwise the dataclass turns
+    # them into __init__ fields and every instance gets the base default.
     # does this method change the number of cached tokens
-    evicts: bool = False
+    evicts: ClassVar[bool] = False
     # does it need attention scores from prefill (see scoring.py)
-    needs_scores: bool = False
+    needs_scores: ClassVar[bool] = False
 
     def apply(self, layer: int, k: torch.Tensor, v: torch.Tensor, ctx: dict):
         return k, v, None
