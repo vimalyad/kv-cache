@@ -199,8 +199,76 @@ def decode(cont=256):
             print(f"\n{model} {ctx}: step vs batched baseline KL mean {m['step_vs_batch_kl_mean']:.1e}, max {m['step_vs_batch_kl_max']:.1e}, {m['samples']} samples")
 
 
+def compact(methods, rows, key="kl_mean"):
+    """Mean KL, one column per (model, context)."""
+    cols = [(m, c) for m in MODELS for c in CTXS]
+    print("| method | " + " | ".join(f"{m.split('-')[0]} {c // 1024}k" for m, c in cols) + " |")
+    print("|---|" + "---|" * len(cols))
+    for label, spec in methods:
+        cells = []
+        for m, c in cols:
+            hit = rows.get((m, c, sub(spec, c)))
+            cells.append(fmt(hit[0][key]) if hit else "-")
+        print(f"| {label} | " + " | ".join(cells) + " |")
+
+
+def pyramid_c():
+    rows = load("kl", 64)
+    for p, b in (("25%", "B25"), ("12.5%", "B12")):
+        print(f"\nMean KL at {p} of the context\n")
+        compact([
+            ("SnapKV (uniform)", f"snapkv:budget={b},window=32"),
+            ("PyramidKV beta=1", f"pyramid:budget={b},beta=1"),
+            ("PyramidKV beta=2", f"pyramid:budget={b},beta=2"),
+            ("PyramidKV beta=20", f"pyramid:budget={b},beta=20"),
+            ("inverted beta=0.8", f"pyramid:budget={b},beta=0.8"),
+            ("inverted beta=0.667", f"pyramid:budget={b},beta=0.667"),
+            ("H2O (uniform)", f"h2o:budget={b}"),
+            ("H2O select, beta=2", f"pyramid:budget={b},select=h2o,beta=2"),
+            ("H2O select, beta=20", f"pyramid:budget={b},select=h2o,beta=20"),
+            ("H2O select, inverted 0.8", f"pyramid:budget={b},select=h2o,beta=0.8"),
+            ("H2O select, inverted 0.667", f"pyramid:budget={b},select=h2o,beta=0.667"),
+        ], rows)
+
+
+def merge_c():
+    rows = load("kl", 64)
+    for p, b in (("25%", "B25"), ("12.5%", "B12")):
+        print(f"\nMean KL at {p} of the context (max KL in the second table)\n")
+        ms = [
+            ("H2O, drop", f"h2o:budget={b}"),
+            ("merge avg, thr 0", f"merge:budget={b},mode=avg,thr=0"),
+            ("merge avg, thr 0.8", f"merge:budget={b},mode=avg,thr=0.8"),
+            ("merge log(n) bias, thr 0.8", f"merge:budget={b},mode=bias,thr=0.8"),
+        ]
+        compact(ms, rows)
+        print()
+        compact([(l + " (max)", s_) for l, s_ in ms[:1] + ms[3:]], rows, "kl_max")
+        print()
+        compact([("fraction merged, thr 0.8", f"merge:budget={b},mode=bias,thr=0.8")], rows, "merged_frac")
+
+
+def decode_c(cont=256):
+    global CONT
+    CONT = cont
+    rows = load("decode", 16, cont)
+    for p, b, e in (("25%", "B25", "E25"), ("12.5%", "B12", "E12")):
+        ms = []
+        for name, spec in (("H2O", "h2o:budget={}"), ("SnapKV", "snapkv:budget={},window=32"),
+                           ("StreamingLLM", "streaming:budget={},sinks=4")):
+            ms += [(f"{name}, prefill only, B", spec.format(b)),
+                   (f"{name}, prefill only, B - {cont // 2}", spec.format(e)),
+                   (f"{name}, decode time, B", spec.format(b) + ",decode=1")]
+        print(f"\nMean KL, B = {p} of the context, {cont} decoded tokens\n")
+        compact(ms, rows)
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "decode_long":
+    if sys.argv[1] in ("pyramid_c", "merge_c", "decode_c"):
+        globals()[sys.argv[1]]()
+    elif sys.argv[1] == "decode_long_c":
+        decode_c(1024)
+    elif sys.argv[1] == "decode_long":
         decode(1024)
     else:
         {"main": main_table, "lowrank": lowrank, "pyramid": pyramid, "merge": merge, "decode": decode}[sys.argv[1]]()
