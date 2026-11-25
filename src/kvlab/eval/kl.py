@@ -23,7 +23,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from kvlab.caches import scoring
 from kvlab.caches.methods import parse
-from kvlab.metrics.divergence import summarize, token_stats
+from kvlab.metrics.divergence import per_sample, summarize, token_stats
 
 
 def pick_device(name: str | None) -> str:
@@ -45,13 +45,30 @@ def load_text(dataset: str) -> str:
     if dataset == "pg19":
         ds = load_dataset("emozilla/pg19-test", split="test")
         return "\n\n".join(ds["text"][:20])
+    if dataset == "code":
+        # python files from GitHub, the validation split of codeparrot-clean
+        ds = load_dataset("codeparrot/codeparrot-clean-valid", split="train", streaming=True)
+        parts, n = [], 0
+        for row in ds:
+            parts.append(row["content"])
+            n += len(row["content"])
+            if n > 6_000_000:
+                break
+        return "\n\n".join(parts)
     raise ValueError(dataset)
 
 
-def make_samples(tok, text: str, length: int, n: int) -> torch.Tensor:
+def make_samples(tok, text: str, length: int, n: int, spread: bool = False) -> torch.Tensor:
+    """n chunks of `length` tokens. By default the first n chunks of the text;
+    with spread=True, n chunks evenly spaced over the whole text (so samples
+    come from more documents)."""
     ids = tok(text, return_tensors="pt").input_ids[0]
-    n = min(n, len(ids) // length)
-    return ids[: n * length].view(n, length)
+    total = len(ids) // length
+    chunks = ids[: total * length].view(total, length)
+    n = min(n, total)
+    if not spread:
+        return chunks[:n]
+    return chunks[torch.linspace(0, total - 1, n).round().long()]
 
 
 def _layer_set(spec, n):
@@ -112,6 +129,7 @@ def main(argv=None):
     ap.add_argument("--dtype", default="bfloat16")
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", default="results")
+    ap.add_argument("--spread", action="store_true", help="spread samples evenly over the dataset text")
     args = ap.parse_args(argv)
 
     device = pick_device(args.device)
@@ -121,7 +139,7 @@ def main(argv=None):
     model = model.to(device).eval()
 
     methods = [parse(m) for m in args.methods]
-    samples = make_samples(tok, load_text(args.dataset), args.context + args.cont + 1, args.samples)
+    samples = make_samples(tok, load_text(args.dataset), args.context + args.cont + 1, args.samples, args.spread)
 
     acc = {m.name: {"stats": [], "bytes": 0.0, "kv_len": 0} for m in methods}
     full_bytes = 0.0
@@ -155,6 +173,8 @@ def main(argv=None):
         row["kv_len"] = a["kv_len"]
         # mean KL as a function of position in the continuation
         row["kl_by_pos"] = torch.stack([st["kl"] for st in a["stats"]]).mean(0).tolist()
+        # per sample summaries, for bootstrap CIs (kvlab.metrics.stats)
+        row["per_sample"] = per_sample(a["stats"])
         results.append(row)
         print(
             f"{m.name:40s} kl_mean={row['kl_mean']:.5f} p99={row['kl_p99']:.4f} "
@@ -168,6 +188,7 @@ def main(argv=None):
         "context": args.context,
         "cont": args.cont,
         "samples": len(samples),
+        "spread": args.spread,
         "dtype": args.dtype,
         "device": device,
         "gpu": torch.cuda.get_device_name() if device == "cuda" else platform.processor(),
