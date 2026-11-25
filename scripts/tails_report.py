@@ -53,7 +53,25 @@ def short(name):
     }.get(name, name)
 
 
-def summary(m, ids, F, base, meth):
+def word_info(tok, row, j):
+    """(mid_word, seen): is the label a piece inside a word (no leading
+    space, not punctuation), and if so does the whole word up to and
+    including the label appear earlier in the text as a string? The string
+    check also catches copies that were tokenized differently the first time."""
+    lab = tok.decode([int(row[j + 1])])
+    if lab[:1].isspace() or not lab[:1].isalpha():
+        return False, None
+    prev = tok.decode([int(row[j])])
+    if not prev.strip() or not prev.strip()[-1:].isalpha():
+        return False, None
+    w0 = j
+    while w0 > 0 and not tok.decode([int(row[w0])])[:1].isspace() and j - w0 < 8:
+        w0 -= 1
+    word = tok.decode([int(t) for t in row[w0 : j + 2]]).strip()
+    return True, word in tok.decode([int(t) for t in row[:w0]])
+
+
+def summary(m, ids, F, base, meth, tok=None):
     C, T = m["context"], m["cont"]
     b_top1 = base["top_ids"][..., 0]
     label = ids[:, C + 1 : C + T + 1]
@@ -110,25 +128,58 @@ def summary(m, ids, F, base, meth):
         strong = (ml >= 8) & F["copy_hit"]
         row["strong_copy_token_frac"] = float(strong.mean())
         row["strong_copy_kl_share"] = float(kl[strong].sum() / kl.sum())
-        if "keep" in x:
-            keep = x["keep"]  # [N, C]
-            pos = F["match_pos"] + 1  # the token an induction head would copy
-            in_ctx = (pos >= 0) & (pos < C) & strong
-            kk = np.zeros_like(kl)
-            rows_i = np.arange(len(kl))[:, None].repeat(T, 1)
-            kk[in_ctx] = keep[rows_i[in_ctx], pos[in_ctx]]
-            sel_hard, sel_easy = in_ctx & (kl > 1), in_ctx & (kl <= 0.1)
-            row["evict"] = {
-                "strong_copy_src_in_ctx": int(in_ctx.sum()),
-                "keep_at_src_hard_mean": float(kk[sel_hard].mean()) if sel_hard.any() else None,
-                "keep_at_src_easy_mean": float(kk[sel_easy].mean()) if sel_easy.any() else None,
-                "n_hard": int(sel_hard.sum()),
-                "n_easy": int(sel_easy.sum()),
-                "kl_mean_src_mostly_dropped": float(kl[in_ctx & (kk < 0.25)].mean()) if (in_ctx & (kk < 0.25)).any() else None,
-                "kl_mean_src_mostly_kept": float(kl[in_ctx & (kk >= 0.75)].mean()) if (in_ctx & (kk >= 0.75)).any() else None,
-                "n_src_mostly_dropped": int((in_ctx & (kk < 0.25)).sum()),
-                "n_src_mostly_kept": int((in_ctx & (kk >= 0.75)).sum()),
+        # mean KL by how confident the baseline is
+        p1 = base["top_p"][..., 0]
+        row["by_base_p"] = {}
+        for lo, hi in [(0, 0.3), (0.3, 0.6), (0.6, 0.9), (0.9, 0.99), (0.99, 1.01)]:
+            sel = (p1 >= lo) & (p1 < hi)
+            row["by_base_p"][f"{lo}-{min(hi, 1)}"] = {
+                "n": int(sel.sum()),
+                "kl_mean": float(kl[sel].mean()),
+                "frac_kl_gt_1": float((kl[sel] > 1).mean()),
+                "frac_kl_gt_5": float((kl[sel] > 5).mean()),
             }
+        row["top5_kl"] = [float(v) for v in np.sort(kl.ravel())[::-1][:5]]
+        if tok is not None:
+            # string level copy check for the KL>5 tokens, and for a fixed
+            # random sample of all tokens as the reference rate
+            rng = np.random.default_rng(0)
+            ref = rng.choice(kl.size, 1000, replace=False)
+            def rate(flat_idx):
+                v = [word_info(tok, ids[f // T], C + f % T) for f in flat_idx]
+                mid = [x for x in v if x[0]]
+                return {
+                    "n": len(v),
+                    "mid_word": float(len(mid) / len(v)) if v else None,
+                    "mid_word_seen_before": float(np.mean([x[1] for x in mid])) if mid else None,
+                }
+            row["word_seen_kl_gt_5"] = rate(np.nonzero(kl.ravel() > 5)[0])
+            row["word_seen_kl_gt_1"] = rate(np.nonzero(kl.ravel() > 1)[0])
+            if name == next(iter(meth)):
+                out["_word_seen_reference"] = rate(ref)
+        if "keep" in x:
+            # Is the label still in the cache? For each token take the best
+            # kept fraction (over layers x heads) among the earlier
+            # occurrences of the label. Continuation tokens are always kept.
+            keep = x["keep"]
+            lab_keep = np.full(kl.shape, np.nan)
+            for s_ in range(len(kl)):
+                kfull = np.r_[keep[s_], np.ones(T + 1)]
+                for t in range(T):
+                    j = C + t
+                    prev = np.nonzero(ids[s_, : j + 1] == ids[s_, j + 1])[0]
+                    if len(prev):
+                        lab_keep[s_, t] = kfull[prev].max()
+            row["label_kept"] = {}
+            for lo, hi in [(0, 0.1), (0.1, 1), (1, 5), (5, 1e9)]:
+                sel = (kl > lo) & (kl <= hi) if lo > 0 else (kl <= hi)
+                seen = sel & ~np.isnan(lab_keep)
+                row["label_kept"][f"{lo}-{hi:g}"] = {
+                    "n": int(sel.sum()),
+                    "label_seen": float(seen.sum() / max(1, sel.sum())),
+                    "label_mostly_evicted": float((lab_keep[seen] < 0.25).mean()) if seen.any() else None,
+                    "copy_hit": float(F["copy_hit"][sel].mean()),
+                }
         out[name] = row
     # shared hard tokens between methods
     names = list(meth)
@@ -176,6 +227,17 @@ def examples(m, ids, F, base, meth, tok, n=12, width=40):
 
 def md_tables(out):
     names = [k for k in out if not k.startswith("_")]
+    if "_word_seen_reference" in out:
+        ref = out["_word_seen_reference"]
+        g = lambda v: "-" if v is None else f"{v:.2f}"
+        print(f"Label is a piece inside a word / of those, the word appeared earlier. Random 1000 tokens: {g(ref['mid_word'])} / {g(ref['mid_word_seen_before'])}")
+        print("| method | KL>1 | KL>5 |")
+        print("|---|---|---|")
+        for k in names:
+            a, b = out[k]["word_seen_kl_gt_1"], out[k]["word_seen_kl_gt_5"]
+            f = lambda d: "-" if not d["n"] else f"n={d['n']}: {g(d['mid_word'])} / {g(d['mid_word_seen_before'])}"
+            print(f"| {short(k)} | {f(a)} | {f(b)} |")
+        print()
     print("| method | KL mean | max | n>1 | n>5 | n>10 | top 0.1% share | top 1% share | top 10% share | samples with KL>5 |")
     print("|---|---|---|---|---|---|---|---|---|---|")
     for k in names:
@@ -205,15 +267,29 @@ def md_tables(out):
             cells.append("-" if c["kl_mean"] is None else f"{c['kl_mean']:.4f} ({c['frac_kl_gt_1']:.3f})")
         print(f"| {short(k)} | " + " | ".join(cells) + f" | {out[k]['strong_copy_token_frac']:.2f} / {out[k]['strong_copy_kl_share']:.2f} |")
     print()
-    ev = [k for k in names if "evict" in out[k]]
+    print("Mean KL / fraction KL>1 / fraction KL>5 by baseline top-1 probability")
+    bp = list(out[names[0]]["by_base_p"])
+    print("| method | " + " | ".join(f"p1 {b} (n={out[names[0]]['by_base_p'][b]['n']})" for b in bp) + " |")
+    print("|---|" + "---|" * len(bp))
+    for k in names:
+        c = out[k]["by_base_p"]
+        print(f"| {short(k)} | " + " | ".join(f"{c[b]['kl_mean']:.4f} / {c[b]['frac_kl_gt_1']:.4f} / {c[b]['frac_kl_gt_5']:.4f}" for b in bp) + " |")
+    print()
+    print("| method | top 5 KL |")
+    print("|---|---|")
+    for k in names:
+        print(f"| {short(k)} | {', '.join(f'{v:.1f}' for v in out[k]['top5_kl'])} |")
+    print()
+    ev = [k for k in names if "label_kept" in out[k]]
     if ev:
-        print("| method | strong copies w/ source in ctx | keep@src, KL>1 | keep@src, KL<=0.1 | KL mean, src mostly dropped (n) | KL mean, src mostly kept (n) |")
-        print("|---|---|---|---|---|---|")
+        print("Eviction: label seen earlier / of those, all earlier copies mostly evicted (kept in <25% of layer x heads) / copy hit")
+        bins = list(out[ev[0]]["label_kept"])
+        print("| method | " + " | ".join(f"KL {b}" for b in bins) + " |")
+        print("|---|" + "---|" * len(bins))
         for k in ev:
-            e = out[k]["evict"]
-            f = lambda v: "-" if v is None else f"{v:.3f}"
-            print(f"| {short(k)} | {e['strong_copy_src_in_ctx']} | {f(e['keep_at_src_hard_mean'])} (n={e['n_hard']}) | {f(e['keep_at_src_easy_mean'])} (n={e['n_easy']}) | "
-                  f"{f(e['kl_mean_src_mostly_dropped'])} ({e['n_src_mostly_dropped']}) | {f(e['kl_mean_src_mostly_kept'])} ({e['n_src_mostly_kept']}) |")
+            c = out[k]["label_kept"]
+            f = lambda v: "-" if v is None else f"{v:.2f}"
+            print(f"| {short(k)} | " + " | ".join(f"n={c[b]['n']}: {f(c[b]['label_seen'])} / {f(c[b]['label_mostly_evicted'])} / {f(c[b]['copy_hit'])}" for b in bins) + " |")
         print()
 
 
@@ -223,10 +299,10 @@ def main():
     for path in sys.argv[1:]:
         m, ids, F, base, meth = load(path)
         tag = f"{m['model'].split('/')[-1]}_c{m['context']}"
-        out = summary(m, ids, F, base, meth)
+        tok = AutoTokenizer.from_pretrained(m["model"])
+        out = summary(m, ids, F, base, meth, tok)
         out["_meta"] = m
         (R / f"tails_{tag}.json").write_text(json.dumps(out, indent=1))
-        tok = AutoTokenizer.from_pretrained(m["model"])
         (R / f"tails_examples_{tag}.txt").write_text(examples(m, ids, F, base, meth, tok))
         print(f"## {tag} ({m['samples']} samples x {m['cont']} tokens)\n")
         md_tables(out)
