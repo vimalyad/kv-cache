@@ -193,3 +193,26 @@ def test_decode_static_row_matches_kl_harness():
     phys, _, _ = run_method(model, cache, parse("h2o:budget=16,recent=4"), ids[:, 40:60], 40, "cpu", sc)
     stats, _ = run_sample(model, ids, 40, 20, ["h2o:budget=16,recent=4"], "cpu")
     assert torch.allclose(stats["h2o:budget=16,recent=4"]["kl"], token_kl(base, phys), atol=1e-4)
+
+
+def test_lowrank_sinks_are_exact_and_counted():
+    model = _model()
+    ids = torch.randint(0, 128, (1, 50))
+    with torch.no_grad():
+        cache = model(input_ids=ids[:, :40], use_cache=True).cache
+    calib = torch.randint(0, 128, (4, 64))
+    m = parse("lowrank:kr=0.25,vr=0.25,sinks=4,pc=1")
+    m.calibrate(model, calib, "cpu")
+    L = cache.layers[0]
+    k2, v2, _ = m.apply(0, L.keys, L.values, {})
+    assert torch.equal(k2[:, :, :4], L.keys[:, :, :4]) and torch.equal(v2[:, :, :4], L.values[:, :, :4])
+    assert not torch.allclose(v2[:, :, 4:], L.values[:, :, 4:])
+    # one group of both heads (32 dims) -> rank 8 latent for 36 tokens, plus
+    # 4 exact sink tokens x 2 heads x 16 dims; K and V; 16 bit
+    assert m.latent_bytes[0] == 2 * (36 * 8 * 2 + 4 * 2 * 16 * 2)
+
+
+def test_inverted_pyramid_grows_with_depth():
+    from kvlab.caches.pyramid import pyramid_budgets
+    b = pyramid_budgets(512, 32, 28, 0.667, 2048)
+    assert b[0] < b[-1] and abs(sum(b) / 28 - 480) < 10

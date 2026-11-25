@@ -245,9 +245,10 @@ class LowRank(Method):
             xf = undo_rope(xf, cos, sin)
         out = xf.clone()
         lat, basis = 0.0, 0.0
+        n_sink = min(self.sinks, S)
         for gi, ((a, b), P) in enumerate(zip(self.groups, self.bases[(kind, layer)])):
             if P is None:
-                lat += B * S * (b - a) * D * 2
+                lat += B * (S - n_sink) * (b - a) * D * 2
                 continue
             flat = xf[:, a:b].permute(0, 2, 1, 3).reshape(B * S, -1)  # [B*S, gD]
             mu = self.means.get((kind, layer, gi))
@@ -261,16 +262,15 @@ class LowRank(Method):
                 rec = rec + mu
             rec = rec.view(B, S, b - a, D).permute(0, 2, 1, 3)
             out[:, a:b] = rec
-            lat += B * self._latent_cost(S, P.shape[1])
+            lat += B * self._latent_cost(S - n_sink, P.shape[1])
             basis += P.numel() * 2
         if kind == "k" and self.rope == "pre":
             out = apply_rope(out, cos, sin)
         out = out.to(x.dtype)
-        if self.sinks:
+        if n_sink:
             # the first tokens (attention sinks) stay exact, at full cost
-            n = min(self.sinks, S)
-            out[:, :, :n] = x[:, :, :n]
-            lat += B * H * n * D * 2
+            out[:, :, :n_sink] = x[:, :, :n_sink]
+            lat += B * H * n_sink * D * 2
         return out, lat, basis
 
     def apply(self, layer, k, v, ctx):
