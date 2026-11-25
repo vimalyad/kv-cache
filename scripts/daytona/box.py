@@ -147,6 +147,25 @@ def cmd_pull(a):
     print("pulled results/ and logs/")
 
 
+def cmd_await(a):
+    """Wait until the run log contains the marker, then pull right away.
+
+    GPU boxes are deleted when their TTL runs out, so results that are not
+    pulled as soon as a job ends can be lost (this happened once)."""
+    log = a.log or (ROOT / ".daytona_lastlog").read_text().strip()
+    t0 = time.time()
+    while True:
+        r = box().process.exec(f"grep -c -- {sh_quote(a.marker)} {REMOTE}/{log} || true", timeout=60)
+        if (r.result or "0").strip() not in ("", "0"):
+            break
+        if time.time() - t0 > a.max_minutes * 60:
+            print("gave up waiting, pulling what is there")
+            break
+        time.sleep(30)
+    cmd_pull(a)
+    print(f"done after {(time.time() - t0) / 60:.1f} min")
+
+
 def cmd_down(a):
     sb = box()
     client().delete(sb)
@@ -177,6 +196,10 @@ def main():
     ex.add_argument("command")
     ex.add_argument("--timeout", type=int, default=600)
     sub.add_parser("pull")
+    aw = sub.add_parser("await")
+    aw.add_argument("--log")
+    aw.add_argument("--marker", default="=== done")
+    aw.add_argument("--max-minutes", type=int, default=240)
     sub.add_parser("down")
     a = ap.parse_args()
     globals()[f"cmd_{a.cmd}"](a)
