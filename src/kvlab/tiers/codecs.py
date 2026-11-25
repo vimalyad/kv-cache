@@ -4,7 +4,10 @@ Unlike `fake_quant`, these produce the actual storage (uint8 packed codes plus
 fp16 scale/zero), so the byte counts are real and the payload can be moved
 between GPU, CPU and disk for latency measurements.
 
-Block layout: k, v are [heads, block_tokens, head_dim].
+Block layout: k, v are [..., block_tokens, head_dim]. Leading dims are free,
+so a whole layer can be encoded in one call as [n_blocks, heads, block, D]
+(much faster than looping over blocks: one kernel launch instead of
+thousands).
 KIVI style: keys quantized per channel over the block's tokens, values per
 token over groups of head_dim.
 """
@@ -80,15 +83,15 @@ class KIVICodec(Codec):
         self.name = f"kivi{bits}"
 
     def encode(self, k, v):
-        H, T, D = k.shape
+        *lead, T, D = k.shape
         kp, ks, km = _quant(k, self.bits, dim=-2, group=None)  # per channel over block tokens
         vp, vs, vm = _quant(v, self.bits, dim=-1, group=min(self.vgroup, D))
-        return {"kp": kp, "ks": ks, "km": km, "vp": vp, "vs": vs, "vm": vm, "shape": (H, T, D)}
+        return {"kp": kp, "ks": ks, "km": km, "vp": vp, "vs": vs, "vm": vm, "shape": (*lead, T, D)}
 
     def decode(self, p, dtype=torch.bfloat16):
-        H, T, D = p["shape"]
-        k = _dequant(p["kp"], p["ks"], p["km"], self.bits, -2, (H, D, T))
-        v = _dequant(p["vp"], p["vs"], p["vm"], self.bits, -1, (H, T, D))
+        *lead, T, D = p["shape"]
+        k = _dequant(p["kp"], p["ks"], p["km"], self.bits, -2, (*lead, D, T))
+        v = _dequant(p["vp"], p["vs"], p["vm"], self.bits, -1, (*lead, T, D))
         return k.to(dtype), v.to(dtype)
 
 

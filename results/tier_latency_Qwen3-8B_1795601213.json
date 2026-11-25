@@ -1,0 +1,160 @@
+{
+ "meta": {
+  "model": "Qwen/Qwen3-8B",
+  "gpu": "NVIDIA H100 80GB HBM3",
+  "host": "19b11ea3-e6a4-41cc-899f-40b80abd69d4",
+  "block": 64
+ },
+ "rows": [
+  {
+   "ctx": 2048,
+   "kind": "recompute",
+   "ms": 72.25881284102798,
+   "bytes": 301989888
+  },
+  {
+   "ctx": 2048,
+   "codec": "bf16",
+   "bytes": 301989888,
+   "ratio": 1.0,
+   "encode_ms": 15.782580245286226,
+   "to_cpu_ms": 154.7013781964779,
+   "restore_cpu_ms": 17.658974044024944,
+   "save_disk_ms": 273.4764898195863,
+   "restore_disk_ms": 835.615242831409
+  },
+  {
+   "ctx": 2048,
+   "codec": "int8",
+   "bytes": 155713536,
+   "ratio": 0.515625,
+   "encode_ms": 207.66062894836068,
+   "to_cpu_ms": 143.5244739986956,
+   "restore_cpu_ms": 151.9655049778521,
+   "save_disk_ms": 374.2781109176576,
+   "restore_disk_ms": 635.4888142086565
+  },
+  {
+   "ctx": 2048,
+   "codec": "kivi4",
+   "bytes": 89653248,
+   "ratio": 0.296875,
+   "encode_ms": 317.69445072859526,
+   "to_cpu_ms": 117.82979313284159,
+   "restore_cpu_ms": 245.04353804513812,
+   "save_disk_ms": 224.37357110902667,
+   "restore_disk_ms": 590.4111890122294
+  },
+  {
+   "ctx": 2048,
+   "codec": "kivi2",
+   "bytes": 51904512,
+   "ratio": 0.171875,
+   "encode_ms": 383.165555074811,
+   "to_cpu_ms": 111.26712616533041,
+   "restore_cpu_ms": 316.14517280831933,
+   "save_disk_ms": 192.5386697985232,
+   "restore_disk_ms": 575.9625108912587
+  },
+  {
+   "ctx": 8192,
+   "kind": "recompute",
+   "ms": 301.6953798942268,
+   "bytes": 1207959552
+  },
+  {
+   "ctx": 8192,
+   "codec": "bf16",
+   "bytes": 1207959552,
+   "ratio": 1.0,
+   "encode_ms": 78.25819682329893,
+   "to_cpu_ms": 738.4898369200528,
+   "restore_cpu_ms": 81.69666212052107,
+   "save_disk_ms": 1195.5322590656579,
+   "restore_disk_ms": 3189.169942867011
+  },
+  {
+   "ctx": 8192,
+   "codec": "int8",
+   "bytes": 622854144,
+   "ratio": 0.515625,
+   "encode_ms": 834.213430993259,
+   "to_cpu_ms": 603.8444261066616,
+   "restore_cpu_ms": 625.8496181108057,
+   "save_disk_ms": 993.1789916008711,
+   "restore_disk_ms": 2590.164356864989
+  },
+  {
+   "ctx": 8192,
+   "codec": "kivi4",
+   "bytes": 358612992,
+   "ratio": 0.296875,
+   "encode_ms": 1290.6348938122392,
+   "to_cpu_ms": 412.8994117490947,
+   "restore_cpu_ms": 1047.6600509136915,
+   "save_disk_ms": 1064.9257362820208,
+   "restore_disk_ms": 2327.1253728307784
+  },
+  {
+   "ctx": 8192,
+   "codec": "kivi2",
+   "bytes": 207618048,
+   "ratio": 0.171875,
+   "encode_ms": 1554.3069462291896,
+   "to_cpu_ms": 426.62892024964094,
+   "restore_cpu_ms": 1275.3029628656805,
+   "save_disk_ms": 723.1990601867437,
+   "restore_disk_ms": 2363.292768597603
+  },
+  {
+   "ctx": 32768,
+   "kind": "recompute",
+   "ms": 1620.718996040523,
+   "bytes": 4831838208
+  },
+  {
+   "ctx": 32768,
+   "codec": "bf16",
+   "bytes": 4831838208,
+   "ratio": 1.0,
+   "encode_ms": 291.79885517805815,
+   "to_cpu_ms": 2965.258239302784,
+   "restore_cpu_ms": 510.7430159114301,
+   "save_disk_ms": 4527.948703151196,
+   "restore_disk_ms": 12698.70771933347
+  },
+  {
+   "ctx": 32768,
+   "codec": "int8",
+   "bytes": 2491416576,
+   "ratio": 0.515625,
+   "encode_ms": 3466.440935153514,
+   "to_cpu_ms": 2179.458559025079,
+   "restore_cpu_ms": 2639.4769907929003,
+   "save_disk_ms": 5544.836533255875,
+   "restore_disk_ms": 10350.724495947361
+  },
+  {
+   "ctx": 32768,
+   "codec": "kivi4",
+   "bytes": 1434451968,
+   "ratio": 0.296875,
+   "encode_ms": 5337.559713982046,
+   "to_cpu_ms": 1644.694095943123,
+   "restore_cpu_ms": 4135.237713344395,
+   "save_disk_ms": 3956.7063176073134,
+   "restore_disk_ms": 10149.078136775643
+  },
+  {
+   "ctx": 32768,
+   "codec": "kivi2",
+   "bytes": 830472192,
+   "ratio": 0.171875,
+   "encode_ms": 6599.038731772453,
+   "to_cpu_ms": 1899.6401079930365,
+   "restore_cpu_ms": 5331.374226137996,
+   "save_disk_ms": 3348.60128024593,
+   "restore_disk_ms": 9934.90649620071
+  }
+ ]
+}

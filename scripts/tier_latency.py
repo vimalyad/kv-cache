@@ -12,6 +12,7 @@ disk numbers are real reads, not RAM hits.
 """
 
 import argparse
+import functools
 import json
 import os
 import platform
@@ -30,8 +31,10 @@ ap.add_argument("--codecs", nargs="+", default=["bf16", "int8", "kivi4", "kivi2"
 ap.add_argument("--block", type=int, default=64)
 ap.add_argument("--disk-dir", default="/tmp/kvtier")
 ap.add_argument("--reps", type=int, default=3)
+ap.add_argument("--per-block", action="store_true", help="encode/decode block by block (slow path)")
 args = ap.parse_args()
 
+print = functools.partial(print, flush=True)  # noqa: A001  so logs show progress
 dev = "cuda"
 model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16).to(dev).eval()
 Path(args.disk_dir).mkdir(parents=True, exist_ok=True)
@@ -50,12 +53,20 @@ def timed(fn, reps=args.reps):
 
 
 def blocks(cache):
-    # list over layers of list over blocks of (k, v) with [H, block, D]
+    """Per layer, all full blocks batched: [n_blocks, H, block, D]. With
+    --per-block, a list of single blocks instead (the slow path, kept to show
+    the launch overhead)."""
     out = []
     for layer in cache.layers:
-        k, v = layer.keys[0], layer.values[0]
-        n = k.shape[-2] // args.block
-        out.append([(k[:, i * args.block : (i + 1) * args.block], v[:, i * args.block : (i + 1) * args.block]) for i in range(n)])
+        k, v = layer.keys[0], layer.values[0]  # [H, S, D]
+        H, S, D = k.shape
+        n = S // args.block
+        kb = k[:, : n * args.block].reshape(H, n, args.block, D).transpose(0, 1).contiguous()
+        vb = v[:, : n * args.block].reshape(H, n, args.block, D).transpose(0, 1).contiguous()
+        if args.per_block:
+            out.append([(kb[i], vb[i]) for i in range(n)])
+        else:
+            out.append([(kb, vb)])
     return out
 
 
@@ -127,7 +138,10 @@ for ctx in args.contexts:
     del cache, out, blk, enc, cpu
     torch.cuda.empty_cache()
 
-meta = {"model": args.model, "gpu": torch.cuda.get_device_name(), "host": platform.node(), "block": args.block}
+meta = {
+    "model": args.model, "gpu": torch.cuda.get_device_name(), "host": platform.node(),
+    "block": args.block, "batched": not args.per_block,
+}
 out = Path("results") / f"tier_latency_{args.model.split('/')[-1]}_{int(time.time())}.json"
 out.write_text(json.dumps({"meta": meta, "rows": rows}, indent=1))
 print("wrote", out)

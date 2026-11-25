@@ -71,3 +71,13 @@ def test_score_norm_does_not_push_out_recent_blocks():
     _, _, idx_norm = norm.apply(0, k, k, {"acc": {0: acc}})
     assert idx_raw.max() < S // 2  # raw keeps old blocks only
     assert torch.isfinite(idx_norm.float()).all() and norm.needs_scores
+
+
+def test_batched_codec_matches_per_block():
+    k = torch.randn(5, 2, 64, 32)
+    v = torch.randn(5, 2, 64, 32)
+    c = codecs.get("kivi2")
+    kb, vb = c.decode(c.encode(k, v), torch.float32)
+    for i in range(5):
+        ki, vi = c.decode(c.encode(k[i], v[i]), torch.float32)
+        assert torch.allclose(kb[i], ki) and torch.allclose(vb[i], vi)
