@@ -28,8 +28,9 @@ def load(path):
     C, T = m["context"], m["cont"]
     feats = [copy_features(row, C, T) for row in ids]
     F = {k: np.stack([f[k] for f in feats]) for k in feats[0]}
-    base = {k: v.float().numpy() for k, v in d["base"].items()}
-    meth = {name: {k: v.float().numpy() for k, v in md.items()} for name, md in d["methods"].items()}
+    np_ = lambda v: v.float().numpy() if v.is_floating_point() else v.numpy()
+    base = {k: np_(v) for k, v in d["base"].items()}
+    meth = {name: {k: np_(v) for k, v in md.items()} for name, md in d["methods"].items()}
     return m, ids, F, base, meth
 
 

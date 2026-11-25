@@ -88,3 +88,15 @@ def test_pair_stats_identity_is_zero():
     st = pair_stats(x, x)
     assert torch.allclose(st["kl"], torch.zeros(5), atol=1e-6)
     assert torch.allclose(st["p_test_of_base_top1"], x.softmax(-1).max(-1).values, atol=1e-6)
+
+
+def test_noise_is_seeded_and_spares_the_recent_window():
+    torch.manual_seed(0)
+    k, v = torch.randn(2, 1, 2, 300, 16).unbind(0)
+    a = parse("noise:scale=0.1,target=k,seed=1").apply(3, k, v, {})
+    b = parse("noise:scale=0.1,target=k,seed=1").apply(3, k, v, {})
+    c = parse("noise:scale=0.1,target=k,seed=2").apply(3, k, v, {})
+    assert torch.equal(a[0], b[0]) and not torch.equal(a[0], c[0])
+    assert torch.equal(a[1], v) and torch.equal(a[0][..., -128:, :], k[..., -128:, :])
+    rel = ((a[0] - k)[..., :172, :].std() / k.std()).item()
+    assert 0.07 < rel < 0.13

@@ -114,7 +114,40 @@ class KIVIParts(KIVI):
         return k, v, None
 
 
+class Noise(KIVI):
+    """Gaussian noise instead of quantization, as a control: does an
+    unstructured perturbation of the same size hit the same tokens?
+
+        noise:scale=0.05,target=k,seed=0
+
+    Noise std is `scale` times the per channel std over tokens (per head),
+    so scale=0.1 is roughly the error of 4 bit per channel keys. The last
+    `residual` tokens are left alone, as in KIVI.
+    """
+
+    def apply(self, layer, k, v, ctx):
+        scale = float(self.params.get("scale", 0.05))
+        target = str(self.params.get("target", "k"))
+        r = self.params.get("residual", 128)
+        g = torch.Generator(device="cpu").manual_seed(int(self.params.get("seed", 0)) * 1000 + layer)
+        S = k.shape[-2]
+        n = max(0, S - r)
+
+        def noisy(x):
+            xf = x.float()
+            std = xf[..., :n, :].std(-2, keepdim=True)
+            eps = torch.randn(xf[..., :n, :].shape, generator=g).to(x.device)
+            out = xf.clone()
+            out[..., :n, :] += scale * std * eps
+            return out.to(x.dtype)
+
+        if n == 0:
+            return k, v, None
+        return (noisy(k) if "k" in target else k), (noisy(v) if "v" in target else v), None
+
+
 REGISTRY.setdefault("kivix", KIVIParts)
+REGISTRY.setdefault("noise", Noise)
 
 
 # ------------------------------------------------------------------- analysis
