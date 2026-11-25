@@ -88,6 +88,13 @@ QUANT_METHODS = [
     ("StreamingLLM 25%", "streaming:budget=512,sinks=4"),
     ("SnapKV 25%", "snapkv:budget=512,window=32"),
     ("H2O 25%", "h2o:budget=512"),
+    # 8k context: the same 25% / 12.5% budgets
+    ("StreamingLLM 25% (8k)", "streaming:budget=2048,sinks=4"),
+    ("SnapKV 25% (8k)", "snapkv:budget=2048,window=32"),
+    ("H2O 25% (8k)", "h2o:budget=2048"),
+    ("StreamingLLM 12.5% (8k)", "streaming:budget=1024,sinks=4"),
+    ("SnapKV 12.5% (8k)", "snapkv:budget=1024,window=32"),
+    ("H2O 12.5% (8k)", "h2o:budget=1024"),
 ]
 SPEC = dict(QUANT_METHODS)
 
@@ -166,6 +173,11 @@ COMPARISONS = [
     ("Had+center vs center (int2)", "Hadamard int2 centered", "int2 centered"),
     ("KIVI-2 vs Had+center int2", "KIVI-2", "Hadamard int2 centered"),
     ("KIVI-2 vs K4/V2 centered", "KIVI-2", "K4/V2 centered"),
+    ("H2O vs SnapKV 25% (8k)", "H2O 25% (8k)", "SnapKV 25% (8k)"),
+    ("SnapKV vs StreamingLLM 25% (8k)", "SnapKV 25% (8k)", "StreamingLLM 25% (8k)"),
+    ("KIVI-2 vs H2O 25% (8k)", "KIVI-2", "H2O 25% (8k)"),
+    ("H2O vs SnapKV 12.5% (8k)", "H2O 12.5% (8k)", "SnapKV 12.5% (8k)"),
+    ("SnapKV vs StreamingLLM 12.5% (8k)", "SnapKV 12.5% (8k)", "StreamingLLM 12.5% (8k)"),
 ]
 
 
@@ -255,8 +267,9 @@ if __name__ == "__main__":
     ap.add_argument("--dataset", default="pg19")
     ap.add_argument("--spread", action="store_true")
     ap.add_argument("--books", action="store_true", help="resample whole PG-19 books instead of samples")
+    ap.add_argument("--context", type=int, default=2048, help="context length (quant, sig)")
     ap.add_argument("--metric", default="kl_mean", help="kl_mean, top1 or ppl_delta (quant); kl_mean, top1 or kl_max (sig)")
     a = ap.parse_args()
     OPT.dataset, OPT.spread, OPT.books = a.dataset, a.spread, a.books
     fn = {"quant": quant, "layers": layers, "outliers": outliers, "tiers": tiers, "latency": latency, "sig": sig}[a.table]
-    fn(metric=a.metric) if a.table in ("quant", "sig") else fn()
+    fn(ctx=a.context, metric=a.metric) if a.table in ("quant", "sig") else fn()
