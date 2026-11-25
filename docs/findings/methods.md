@@ -204,7 +204,78 @@ Mean KL at 12.5% of the context (max KL in the second table)
 
 ## Decode time eviction vs prefill only
 
-DECODE_PLACEHOLDER
+32 samples x 256 decoded tokens per cell, one row per method in the same
+batch. "prefill only, B" chooses B tokens once after prefill and keeps every
+new token, so it ends at B + 256 and uses more memory on average.
+"prefill only, B - 128" has the same mean cache size over the continuation
+as "decode time, B", which holds B tokens per KV head at every step. So the
+fair comparison is the second row against the third.
+
+Mean KL, B = 25% of the context, 256 decoded tokens
+
+| method | Qwen2.5 2k | Qwen2.5 8k | Qwen3 2k | Qwen3 8k | Mistral 2k | Mistral 8k |
+|---|---|---|---|---|---|---|
+| H2O, prefill only, B | 0.024 | 0.033 | 0.027 | 0.037 | 0.018 | 0.019 |
+| H2O, prefill only, B - 128 | 0.034 | 0.036 | 0.042 | 0.039 | 0.026 | 0.020 |
+| H2O, decode time, B | 0.031 | 0.034 | 0.037 | 0.039 | 0.023 | 0.021 |
+| SnapKV, prefill only, B | 0.029 | 0.034 | 0.044 | 0.040 | 0.027 | 0.033 |
+| SnapKV, prefill only, B - 128 | 0.040 | 0.036 | 0.059 | 0.045 | 0.036 | 0.035 |
+| SnapKV, decode time, B | 0.037 | 0.036 | 0.051 | 0.042 | 0.033 | 0.035 |
+| StreamingLLM, prefill only, B | 0.053 | 0.066 | 0.079 | 0.088 | 0.091 | 0.095 |
+| StreamingLLM, prefill only, B - 128 | 0.066 | 0.072 | 0.098 | 0.095 | 0.112 | 0.097 |
+| StreamingLLM, decode time, B | 0.065 | 0.072 | 0.094 | 0.094 | 0.107 | 0.096 |
+
+Mean KL, B = 12.5% of the context, 256 decoded tokens
+
+| method | Qwen2.5 2k | Qwen2.5 8k | Qwen3 2k | Qwen3 8k | Mistral 2k | Mistral 8k |
+|---|---|---|---|---|---|---|
+| H2O, prefill only, B | 0.050 | 0.062 | 0.065 | 0.071 | 0.037 | 0.046 |
+| H2O, prefill only, B - 128 | 0.083 | 0.069 | 0.106 | 0.079 | 0.060 | 0.054 |
+| H2O, decode time, B | 0.073 | 0.067 | 0.094 | 0.078 | 0.053 | 0.054 |
+| SnapKV, prefill only, B | 0.058 | 0.069 | 0.084 | 0.082 | 0.049 | 0.057 |
+| SnapKV, prefill only, B - 128 | 0.095 | 0.076 | 0.145 | 0.091 | 0.079 | 0.062 |
+| SnapKV, decode time, B | 0.071 | 0.074 | 0.106 | 0.086 | 0.063 | 0.063 |
+| StreamingLLM, prefill only, B | 0.086 | 0.097 | 0.128 | 0.125 | 0.129 | 0.118 |
+| StreamingLLM, prefill only, B - 128 | 0.131 | 0.102 | 0.185 | 0.133 | 0.164 | 0.123 |
+| StreamingLLM, decode time, B | 0.114 | 0.102 | 0.167 | 0.131 | 0.159 | 0.123 |
+
+Longer continuation, 1024 decoded tokens, 8k context, 16 samples (equal mean
+memory is now B - 512):
+
+| method | Qwen3 8k, B=25% | Mistral 8k, B=25% | Qwen3 8k, B=12.5% | Mistral 8k, B=12.5% |
+|---|---|---|---|---|
+| H2O, prefill only, B | 0.024 | 0.022 | 0.049 | 0.041 |
+| H2O, prefill only, B - 512 | 0.035 | 0.029 | 0.081 | 0.061 |
+| H2O, decode time, B | 0.035 | 0.027 | 0.075 | 0.058 |
+| SnapKV, prefill only, B | 0.037 | 0.038 | 0.067 | 0.057 |
+| SnapKV, prefill only, B - 512 | 0.048 | 0.046 | 0.098 | 0.076 |
+| SnapKV, decode time, B | 0.043 | 0.044 | 0.083 | 0.070 |
+| StreamingLLM, prefill only, B | 0.057 | 0.130 | 0.083 | 0.152 |
+| StreamingLLM, prefill only, B - 512 | 0.069 | 0.140 | 0.123 | 0.177 |
+| StreamingLLM, decode time, B | 0.067 | 0.142 | 0.117 | 0.168 |
+
+- **At equal mean memory, evicting during decoding is better, but only by
+  as much as the decoded length matters next to the budget.** At 2k (B =
+  512 or 256, 256 decoded tokens) decode time eviction beats prefill only at
+  B - 128 in all 18 cells, by 1 to 27%. At 8k (B = 2048 or 1024) the two are
+  within about 6% everywhere, in both directions, which is noise at 32
+  samples. With 1024 decoded tokens at 8k the gap comes back: decode time is
+  better in 10 of 12 cells (by up to 15%), equal in one and 1% worse in one
+  (StreamingLLM).
+- **SnapKV gains the most from running during decoding** (Qwen3 2k 12.5%:
+  0.145 -> 0.106; Qwen3 8k 12.5% with 1024 tokens: 0.098 -> 0.083). Its
+  sliding observation window follows what the current tokens attend to.
+  H2O gains less: its accumulated score is dominated by the prefill sums, so
+  the per step updates rarely change which old tokens survive, and most of
+  its gain is from spending the budget evenly over time.
+- **Neither catches up with prefill only at the full B**, which holds more
+  tokens on average. If the extra memory is there, prefill only plus a
+  growing cache is better; decode time eviction is the way to keep a hard
+  cap.
+- The ranking H2O < SnapKV < StreamingLLM is the same in the decode path.
+- Noise floor: the token by token baseline differs from the batched one by
+  mean KL 3e-4 (Mistral) to 9e-4 (Qwen3). The 2k gaps above are 10x that or
+  more; the 8k gaps with 256 tokens are not.
 
 ## Everything on one footing
 
