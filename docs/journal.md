@@ -138,3 +138,53 @@ softmax ignores that. But per token quantization spends the whole range on
 it, so the channels that actually carry information get rounded to 1-2
 levels. Test: per channel mean vs std across tokens at layer 0 on both
 models, and the error of q.k before and after quantization.
+
+## 2026-11-25: score based eviction (SnapKV, H2O) vs StreamingLLM
+
+Same setup as the Phase 1 sweep (64 samples, PG-19). Eviction is done once
+after prefill, and the budget is per KV head. Raw output:
+`results/kl_Qwen2.5-7B_pg19_c{2048,8192}_179559{5402,5523}.json`,
+`results/kl_Qwen3-8B_pg19_c{2048,8192}_179559{5560,5713}.json`.
+
+Mean KL at 25% / 12.5% of the context:
+
+| model, ctx | StreamingLLM | SnapKV | H2O |
+|---|---|---|---|
+| Qwen2.5-7B 2k | 0.068 / 0.111 | 0.039 / 0.073 | **0.031 / 0.061** |
+| Qwen2.5-7B 8k | 0.068 / 0.102 | 0.040 / 0.076 | **0.030 / 0.060** |
+| Qwen3-8B 2k | 0.091 / 0.148 | 0.053 / 0.100 | **0.033 / 0.073** |
+| Qwen3-8B 8k | 0.093 / 0.133 | 0.047 / 0.093 | **0.035 / 0.071** |
+
+- The ranking is the same in all 8 cells: H2O < SnapKV < StreamingLLM. H2O is
+  about 2x better than StreamingLLM.
+- Caveat for SnapKV: it is built for prompts that end with a question, where
+  the last window of queries says what will matter later. On plain book
+  continuation the last 32 tokens are just text, so this setup is not fair to
+  it. Needs a QA / retrieval setup (Phase 5) before drawing conclusions.
+- H2O on Qwen3-8B 8k: PPL 14.211 -> 14.212, basically unchanged, but mean KL
+  is 0.035 and max KL 28. PPL says nothing changed, but the distribution did.
+- The p99 ordering matches the means, but the max is ~10-28 for every
+  eviction method. Every method has some tokens where it completely loses the
+  thread, likely when the continuation refers to something that got evicted.
+- At similar memory, quantization still wins: KIVI-2 at 0.20 memory has KL
+  0.030 on Qwen2.5-7B 8k, the same as H2O at 0.25.
+
+## Bug found on the way
+
+`evicts` / `needs_scores` were annotated fields on the base `Method`
+dataclass, so each instance got `False` and the subclasses' `True` was
+ignored. SnapKV/H2O crashed in the real loop (unit tests passed because they
+gave scores directly). Fixed with `ClassVar`, test added. Results above were
+produced after the fix.
+
+## Next
+
+1. Test the constant-bias-channel hypothesis for the Qwen2.5 layer 0 case.
+   Also run Llama-3.1-8B and Mistral-7B (needs HF token) to see whether a
+   layer 0 or last layer cliff is common.
+2. Look at the heavy-tail tokens: what they are and where they sit.
+3. Rotation + quant (Hadamard), and Palu style low rank.
+4. PyramidKV (per layer budgets, needs a custom attention mask path) and
+   decode time H2O.
+5. Phase 4: tiered cache chain.
+6. QA / needle tasks so SnapKV gets a fair test.
