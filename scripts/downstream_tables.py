@@ -29,6 +29,9 @@ SHORT = {
 ORDER = list(SHORT)
 # kl.py uses absolute budgets at 8k context
 KL_NAME = {
+    "quant:bits=4,group=32": "int4",
+    "kivi:bits=2,group=32,residual=128": "kivi2",
+    "kivi:bits=4,group=32,residual=128": "kivi4",
     "streaming:budget=2048,sinks=4": "streaming:budget=0.25",
     "streaming:budget=1024,sinks=4": "streaming:budget=0.125",
     "snapkv:budget=2048,window=32": "snapkv:budget=0.25",
@@ -40,6 +43,10 @@ KL_NAME = {
 
 def newest(prefix, model):
     fs = sorted(glob.glob(str(R / f"{prefix}_{model}_*.json")))
+    if prefix == "kl":
+        # only the 8k runs made by sweep_downstream.sh (same method list)
+        fs = [f for f in fs if "_pg19_c8192_" in f and "had:bits=4,group=32,center=1" in Path(f).read_text()
+              and "h2o:budget=1024" in Path(f).read_text()]
     return json.loads(Path(fs[-1]).read_text()) if fs else None
 
 
@@ -131,5 +138,82 @@ def main():
     table(f"MMLU 5-shot (n={n}): accuracy % / flip rate % / KL on the A-D distribution", ["method"] + have, rows)
 
 
+# ------------------------------------------------- paired CIs and rank agreement
+
+def paired_ci(diffs, n_boot=2000, seed=0):
+    import random
+
+    rng = random.Random(seed)
+    n = len(diffs)
+    means = sorted(sum(diffs[rng.randrange(n)] for _ in range(n)) / n for _ in range(n_boot))
+    return sum(diffs) / n, means[int(0.025 * n_boot)], means[int(0.975 * n_boot)]
+
+
+def spearman(a, b):
+    def ranks(x):
+        order = sorted(range(len(x)), key=lambda i: x[i])
+        r = [0.0] * len(x)
+        i = 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and x[order[j + 1]] == x[order[i]]:
+                j += 1
+            for k in range(i, j + 1):
+                r[order[k]] = (i + j) / 2
+            i = j + 1
+        return r
+
+    ra, rb = ranks(a), ranks(b)
+    ma, mb = sum(ra) / len(ra), sum(rb) / len(rb)
+    cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
+    va = sum((x - ma) ** 2 for x in ra) ** 0.5
+    vb = sum((y - mb) ** 2 for y in rb) ** 0.5
+    return cov / (va * vb) if va and vb else float("nan")
+
+
+def task_drops(d_task, kind):
+    """method -> list of paired per item (method - baseline) scores."""
+    rows = d_task["rows"]
+    if kind == "qa":
+        key, val = (lambda r: (r["task"], r["id"])), (lambda r: r["f1"])
+    elif kind == "mc":
+        key, val = (lambda r: r["q"]), (lambda r: float(r["correct"]))
+    else:
+        key, val = (lambda r: (r["length"], r["depth"], r["trial"])), (lambda r: float(r["correct"]))
+    base = {key(r): val(r) for r in rows if r["method"] == "identity"}
+    out = {}
+    for r in rows:
+        out.setdefault(r["method"], []).append(val(r) - base[key(r)])
+    return out
+
+
+def stats():
+    for m in MODELS:
+        d = {p: newest(p, m) for p in ("mc_mmlu", "needle", "qa", "kl")}
+        if not any(d.values()):
+            continue
+        drops = {k: task_drops(d[p], k) for k, p in (("needle", "needle"), ("qa", "qa"), ("mc", "mc_mmlu")) if d[p]}
+        rows = []
+        for spec in ORDER[1:]:
+            row = [SHORT[spec]]
+            for k in ("needle", "qa", "mc"):
+                if k in drops and spec in drops[k]:
+                    mu, lo, hi = paired_ci(drops[k][spec])
+                    row.append(f"{100 * mu:+.1f} [{100 * lo:+.1f}, {100 * hi:+.1f}]")
+                else:
+                    row.append("-")
+            rows.append(row)
+        table(f"{m}: change vs baseline in points, paired bootstrap 95% CI",
+              ["method", "passkey acc", "QA F1 (3 tasks pooled)", "MMLU acc"], rows)
+        if d["kl"]:
+            kl = {KL_NAME.get(r["method"], r["method"]): r["kl_mean"] for r in d["kl"]["results"]}
+            for k in drops:
+                specs = [s for s in ORDER[1:] if kl.get(s) is not None and s in drops[k]]
+                xs = [kl[s] for s in specs]
+                ys = [-sum(drops[k][s]) / len(drops[k][s]) for s in specs]
+                print(f"{m}: Spearman(PG-19 KL, {k} drop) over {len(xs)} methods = {spearman(xs, ys):.2f}")
+
+
 if __name__ == "__main__":
     main()
+    stats()
