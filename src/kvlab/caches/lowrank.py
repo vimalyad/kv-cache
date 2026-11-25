@@ -31,6 +31,8 @@ Spec: lowrank:kr=0.5,vr=0.5,group=4,rope=pre,alloc=uniform,bits=16
 - bits: quantize the latent per token in groups of 32 (asymmetric, fp16
   scale and zero). center=1 subtracts the per channel mean first. had=1
   rotates each group of 32 latent dims with a Hadamard matrix first.
+- sinks=n: keep the first n tokens exact (they are attention sinks with
+  unusual K/V, see the findings doc)
 - pc=1: PCA on the centered data (covariance instead of K^T K). The
   calibration mean is subtracted before projecting and added back after,
   so it acts like a bias on the projection. Without it the first component
@@ -152,6 +154,7 @@ class LowRank(Method):
         self.bits = int(p.get("bits", 16))
         self.step = int(p.get("step", 32 if self.bits < 16 else 16))
         self.pc = bool(p.get("pc", 0))
+        self.sinks = int(p.get("sinks", 0))
         self.bases = None  # (kind, layer) -> list of [gD, r] float32 per group
         self.latent_bytes: dict = {}
         self.basis_bytes: dict = {}
@@ -262,7 +265,13 @@ class LowRank(Method):
             basis += P.numel() * 2
         if kind == "k" and self.rope == "pre":
             out = apply_rope(out, cos, sin)
-        return out.to(x.dtype), lat, basis
+        out = out.to(x.dtype)
+        if self.sinks:
+            # the first tokens (attention sinks) stay exact, at full cost
+            n = min(self.sinks, S)
+            out[:, :, :n] = x[:, :, :n]
+            lat += B * H * n * D * 2
+        return out, lat, basis
 
     def apply(self, layer, k, v, ctx):
         if self.bases is None:
