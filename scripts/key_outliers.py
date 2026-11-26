@@ -31,11 +31,15 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--model", default="Qwen/Qwen2.5-7B")
 ap.add_argument("--tokens", type=int, default=2048)
 ap.add_argument("--every", type=int, default=1, help="print every n-th layer")
+ap.add_argument("--device-map", default=None, help="e.g. auto, for models that need several GPUs")
 args = ap.parse_args()
 
 dev = pick_device(None)
 tok = AutoTokenizer.from_pretrained(args.model)
-model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16).to(dev).eval()
+if args.device_map:
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16, device_map=args.device_map).eval()
+else:
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16).to(dev).eval()
 attn0 = model.model.layers[0].self_attn
 k_bias = getattr(getattr(attn0, "k_proj", None), "bias", None) is not None
 qk_norm = hasattr(attn0, "k_norm")
