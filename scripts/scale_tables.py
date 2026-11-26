@@ -7,6 +7,7 @@ counterparts. Same conventions as scripts/tables.py (newest file per
     python scripts/scale_tables.py sig
     python scripts/scale_tables.py layers
     python scripts/scale_tables.py outliers
+    python scripts/scale_tables.py ladder   # Qwen2.5 sizes, int4 collapse vs k bias size
 """
 
 import argparse
@@ -21,6 +22,7 @@ from kvlab.metrics.stats import paired, row_cis  # noqa: E402
 R = Path(__file__).resolve().parents[1] / "results"
 
 BIAS = ["Qwen2.5-7B", "Qwen2.5-14B", "Qwen2.5-32B", "Qwen2.5-72B"]
+LADDER = ["Qwen2.5-0.5B", "Qwen2.5-1.5B", "Qwen2.5-3B", "Qwen2-7B", "Qwen2.5-7B", "Qwen2.5-14B", "Qwen2.5-32B", "Qwen2.5-72B"]
 CONTROL = ["Mistral-7B-v0.3", "Mistral-Small-24B-Base-2501", "Qwen3-8B", "Qwen3-14B"]
 SHORT = {"Mistral-Small-24B-Base-2501": "Mistral-Small-24B", "Mistral-7B-v0.3": "Mistral-7B"}
 
@@ -173,7 +175,7 @@ def outliers(a):
             files[d["model"].split("/")[-1]] = d
     print("| model | k bias | qk norm | L0 const | L0 eff err tok / chan / had | last const | last eff err tok | median const | median eff err tok |")
     print("|---|---|---|---|---|---|---|---|---|")
-    for m in BIAS + CONTROL:
+    for m in LADDER + CONTROL:
         d = files.get(m)
         if not d:
             continue
@@ -185,10 +187,28 @@ def outliers(a):
               f"{L[-1]['k_top_const']:.0f} | {L[-1]['eff_err_tok4']:.2f} | {medc:.0f} | {med:.2f} |")
 
 
+def ladder(a):
+    rows = load("pg19")
+    kb = {}
+    for f in sorted(glob.glob(str(R / "kbias_*.json"))):
+        kb.update({k.split("/")[-1]: v for k, v in json.load(open(f)).items()})
+    labels = ["int4", "int4 centered", "Hadamard int4", "KIVI-4"]
+    print("| model | layers | max k bias L0 | max k bias last | " + " | ".join(labels) + " |")
+    print("|---|---|---|---|" + "---|" * len(labels))
+    for m in LADDER:
+        rs = [rows.get((m, SPEC[x])) for x in labels]
+        if not any(rs):
+            continue
+        b = kb.get(m)
+        b0, bl = (f"{b[0]['absmax']:.0f}", f"{b[-1]['absmax']:.0f}") if b else ("-", "-")
+        n = len(b) if b else "-"
+        print(f"| {m} | {n} | {b0} | {bl} | " + " | ".join(cell(r) for r in rs) + " |")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["main", "ppl", "sig", "layers", "outliers"])
+    ap.add_argument("what", choices=["main", "ppl", "sig", "layers", "outliers", "ladder"])
     ap.add_argument("--dataset", default="pg19")
     ap.add_argument("--metric", default="kl_mean", choices=["kl_mean", "top1", "ppl_delta"])
     a = ap.parse_args()
-    {"main": main_table, "ppl": ppl, "sig": sig, "layers": layers, "outliers": outliers}[a.what](a)
+    {"main": main_table, "ppl": ppl, "sig": sig, "layers": layers, "outliers": outliers, "ladder": ladder}[a.what](a)
