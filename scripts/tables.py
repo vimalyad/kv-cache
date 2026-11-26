@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kvlab.metrics.stats import paired, row_cis  # noqa: E402
 
 R = Path(__file__).resolve().parents[1] / "results"
-OPT = argparse.Namespace(dataset="pg19", spread=False, books=False, cthr=None)
+OPT = argparse.Namespace(dataset="pg19", spread=False, books=False, cthr=None, ctx=None)
 
 
 def load_kl():
@@ -44,9 +44,12 @@ def clusters(model, row):
     """Book of each sample, for --books (None means plain sample bootstrap)."""
     if not OPT.books or "per_sample" not in row:
         return None
-    f = R / "sample_docs_pg19.json"
+    # the book map depends on the chunk length (context + 256 + 1), so 8k
+    # runs need their own file (scripts/sample_docs.py --length 8449)
+    ctx = OPT.ctx or 2048
+    f = R / ("sample_docs_pg19.json" if ctx == 2048 else f"sample_docs_pg19_c{ctx}.json")
     docs = json.load(open(f)).get(model) if f.exists() else None
-    if not docs:
+    if not docs or docs.get("length", ctx + 257) != ctx + 257:
         return None
     ids = docs["spread" if OPT.spread else "default"]
     n = len(row["per_sample"]["kl_mean"])
@@ -421,4 +424,5 @@ if __name__ == "__main__":
     OPT.dataset, OPT.spread, OPT.books, OPT.cthr = a.dataset, a.spread, a.books, a.cthr
     fn = {"quant": quant, "layers": layers, "outliers": outliers, "tiers": tiers, "latency": latency, "sig": sig, "auto": auto}[a.table]
     ctx = a.context or (8192 if a.table == "tiers" else 2048)
+    OPT.ctx = ctx
     fn(ctx=ctx, metric=a.metric) if a.table in ("quant", "sig", "tiers", "auto") else fn()
