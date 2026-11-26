@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kvlab.metrics.stats import paired, row_cis  # noqa: E402
 
 R = Path(__file__).resolve().parents[1] / "results"
-OPT = argparse.Namespace(dataset="pg19", spread=False, books=False)
+OPT = argparse.Namespace(dataset="pg19", spread=False, books=False, cthr=None)
 
 
 def load_kl():
@@ -329,15 +329,19 @@ for _q, _n in (("quant:bits=4", "int4"), ("had:bits=4", "Hadamard int4"), ("quan
 
 
 def auto(ctx=2048, metric="kl_mean"):
-    """center=auto against plain and always-centered, per model."""
+    """center=auto against plain and always-centered, per model. --cthr N
+    compares center=auto,cthr=N instead of the default threshold."""
     rows = load_kl()
+    groups = AUTO_GROUPS
+    if OPT.cthr:
+        groups = [(lab, p, c, f"{a},cthr={OPT.cthr}") for lab, p, c, a in AUTO_GROUPS]
     get = lambda m, spec: (rows.get((m, ctx, spec)) or (None,))[0]  # noqa: E731
-    models = sorted({k[0] for k in rows if k[1] == ctx and k[2] == AUTO_GROUPS[0][3]})
+    models = sorted({k[0] for k in rows if k[1] == ctx and k[2] == groups[0][3]})
     tag = f"{OPT.dataset}{' spread' if OPT.spread else ''}{', CI over books' if OPT.books else ''}"
-    print(f"center=auto, {metric} [95% CI], {ctx} context, {tag}\n")
+    print(f"center=auto{',cthr=' + str(OPT.cthr) if OPT.cthr else ''}, {metric} [95% CI], {ctx} context, {tag}\n")
     print("| method | " + " | ".join(short(m) for m in models) + " |")
     print("|---|" + "---|" * len(models))
-    for label, plain, cent, au in AUTO_GROUPS:
+    for label, plain, cent, au in groups:
         for name, spec in ((label, plain), (f"{label} centered", cent), (f"{label} auto", au)):
             print(f"| {name} | " + " | ".join(cell(m, get(m, spec), metric) if get(m, spec) else "-" for m in models) + " |")
     for name, spec in AUTO_EXTRA:
@@ -348,7 +352,7 @@ def auto(ctx=2048, metric="kl_mean"):
           " Bold = significant; '(p)' or '(c)' says which one was better.\n")
     print("| auto vs best | " + " | ".join(short(m) for m in models) + " | auto better / ns / worse |")
     print("|---|" + "---|" * len(models) + "---|")
-    for label, plain, cent, au in AUTO_GROUPS:
+    for label, plain, cent, au in groups:
         cells, tally = [], {"A": 0, "ns": 0, "B": 0}
         for m in models:
             rp, rc, ra = get(m, plain), get(m, cent), get(m, au)
@@ -367,10 +371,10 @@ def auto(ctx=2048, metric="kl_mean"):
     print("|---|" + "---|" * len(models))
     cells = []
     for m in models:
-        cands = [(n, get(m, s)) for n, s in (("int4", AUTO_GROUPS[0][1]), ("int4 c", AUTO_GROUPS[0][2]),
-                                              ("had", AUTO_GROUPS[1][1]), ("had c", AUTO_GROUPS[1][2]))]
+        cands = [(n, get(m, s)) for n, s in (("int4", groups[0][1]), ("int4 c", groups[0][2]),
+                                              ("had", groups[1][1]), ("had c", groups[1][2]))]
         cands = [(n, r) for n, r in cands if r]
-        ra = get(m, AUTO_GROUPS[1][3])
+        ra = get(m, groups[1][3])
         if not (cands and ra):
             cells.append("-")
             continue
@@ -380,7 +384,7 @@ def auto(ctx=2048, metric="kl_mean"):
 
     print("\nLayers centered by center=auto (keys; share of heads, averaged over samples; only layers > 0)\n")
     for m in models:
-        r = get(m, AUTO_GROUPS[0][3])
+        r = get(m, groups[0][3])
         if r and "centered_k" in r:
             ck, cv = r["centered_k"], r["centered_v"]
             ks = ", ".join(f"L{i}: {x:.2f}" for i, x in enumerate(ck) if x > 0) or "none"
@@ -412,8 +416,9 @@ if __name__ == "__main__":
     ap.add_argument("--books", action="store_true", help="resample whole PG-19 books instead of samples")
     ap.add_argument("--context", type=int, default=None, help="context length (default 2048, 8192 for tiers)")
     ap.add_argument("--metric", default="kl_mean", help="kl_mean, top1 or ppl_delta (quant); kl_mean, top1 or kl_max (sig)")
+    ap.add_argument("--cthr", help="auto: compare center=auto with this threshold")
     a = ap.parse_args()
-    OPT.dataset, OPT.spread, OPT.books = a.dataset, a.spread, a.books
+    OPT.dataset, OPT.spread, OPT.books, OPT.cthr = a.dataset, a.spread, a.books, a.cthr
     fn = {"quant": quant, "layers": layers, "outliers": outliers, "tiers": tiers, "latency": latency, "sig": sig, "auto": auto}[a.table]
     ctx = a.context or (8192 if a.table == "tiers" else 2048)
     fn(ctx=ctx, metric=a.metric) if a.table in ("quant", "sig", "tiers", "auto") else fn()
