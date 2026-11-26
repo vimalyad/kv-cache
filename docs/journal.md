@@ -586,3 +586,27 @@ code.
   0.0046; the old samples contained the unstable token.
 - The tier simulation in the KL harness is now batched (bit identical,
   about 6x faster).
+
+## 2026-11-26: bigger models, 14B to 72B (details in docs/findings/scale.md)
+
+Qwen2.5-14B / 32B / 72B (72B in bf16 on two H100s), Mistral-Small-24B,
+Qwen3-14B, plus Qwen2.5-0.5B / 1.5B / 3B, PG-19 2k, 128 spread samples.
+
+- **The int4 collapse is gone from 14B up,** even though those models
+  have a k_proj bias: int4 KL 0.0033 / 0.0020 / 0.0018 vs 4.89 at 7B.
+  Their bias is small (largest entry 22 or less, against 90-320 for every
+  Qwen2.5 up to 7B), so no key channel is near constant (|mean|/std 0-22).
+  Every Qwen2.5 up to 7B collapses (0.5B-3B: KL 0.6-5.4).
+- **Correction to the main claim:** it is not "k_proj bias models
+  collapse", it is "models with a near constant key channel collapse". A
+  large bias is what makes that channel in Qwen2 / Qwen2.5 small models.
+  This predicts all 12 models measured.
+- With no channel, the side effects flip as expected: centering costs
+  1.2-2.7x, Hadamard alone helps, the per layer profile is flat.
+- **New:** on 72B, value centering at 2 bits breaks the cache (0.0026 ->
+  0.52). Key centering still helps. Keys only should be the default.
+- Eviction ranking H2O < SnapKV < StreamingLLM holds on all new models,
+  and the gap to StreamingLLM grows with size. PPL is still blind to int8
+  and mostly to KIVI-4.
+- Qwen2.5-0.5B: centering only partly fixes it (2.09 -> 0.35). Not
+  followed up.

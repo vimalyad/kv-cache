@@ -13,12 +13,17 @@ methods (quantization, eviction, low rank projection and tiered GPU / CPU /
 disk chains) on one teacher forced harness that measures, per token, the KL
 divergence between the compressed and the uncompressed model, and we check
 the results against retrieval, long document QA and multiple choice on
-instruct models. Across seven 7-8B model families we find:
+instruct models. Across seven 7-8B model families, and a size ladder from
+0.5B to 72B, we find:
 
-1. Plain per token 4 bit keys are fine on five families and collapse on
-   two (Qwen2, Qwen2.5: KL 4.0-4.8, 0 of 120 passkeys found). The cause is
-   a key channel that is nearly constant across tokens (|mean|/std about
-   300-400), coming from the k_proj bias, at the first and last layer.
+1. Plain per token 4 bit keys are fine on most models and collapse on
+   some (Qwen2-7B, Qwen2.5 up to 7B: KL 0.6-5.4, 0 of 120 passkeys found).
+   The cause is a key channel that is nearly constant across tokens
+   (|mean|/std about 300-400), coming from a large k_proj bias, at the
+   first and last layer. Having a k_proj bias is not enough: Qwen2.5-14B,
+   32B and 72B have one, but it is small (largest entry 22 or less vs
+   90-320), no channel is near constant, and int4 works (KL 0.002-0.003).
+   The constant channel predicts the outcome on all 12 models we measured.
    Attention ignores a constant key offset, but per token quantization
    spends its whole range on it. Layer 0 alone carries 98% of the damage.
    Subtracting the per channel mean before quantizing fixes it at no memory
@@ -67,8 +72,9 @@ Contributions:
 - A harness and code base (`src/kvlab`) that runs quantization, eviction,
   low rank and tiered chains on HF transformers with real packed bytes and
   real restore latencies.
-- The constant key channel mechanism behind the per token int4 collapse on
-  Qwen2 / Qwen2.5, a per layer analysis, and a free fix (centering).
+- The constant key channel mechanism behind the per token int4 collapse
+  on Qwen2 / Qwen2.5 (up to 7B), checked on a size ladder up to 72B, a per
+  layer analysis, and a free fix (automatic key centering).
 - Evidence that perplexity and multiple choice accuracy miss failures that
   KL and generation tasks catch, and that KL ranks eviction methods
   differently from retrieval.
@@ -123,7 +129,8 @@ Mean KL [95% CI], 2048 context, PG-19 (`tables.py quant`):
 Observations:
 
 - Per token int4 is fine on five families and collapses on exactly the two
-  with a k_proj bias. The collapse is the same on WikiText-103 and code,
+  whose 7B models have a large k_proj bias (section 4.1 shows the bias
+  alone is not the cause). The collapse is the same on WikiText-103 and code,
   and on the instruct version of Qwen2.5 (5.48).
 - Per channel keys (KIVI) never collapse and are the best 4 bit option on
   every model, at a bit more memory (the 128 token bf16 residual window).
@@ -214,6 +221,39 @@ Mistral 2.8x worse at a statistic of 20. So at 2 bits the constant channel
 is not the only thing centering fixes, and a threshold on this statistic
 cannot decide it. The threshold was chosen on the same 7 models.
 
+### 4.1 Does it hold for bigger models?
+
+Same harness, 128 spread samples, PG-19, 2k context (docs/findings/scale.md;
+72B in bf16 over two H100s):
+
+| method | Qwen2.5-7B | 14B | 32B | 72B |
+|---|---|---|---|---|
+| int4 per token | 4.89 [4.77, 5.01] | 0.0033 [0.0030, 0.0037] | 0.0020 [0.0019, 0.0022] | 0.0018 [0.0016, 0.0020] |
+| Hadamard int4 | 5.42 | 0.0021 | 0.0016 | 0.0014 |
+| KIVI-4 | 0.0014 | 0.0015 | 0.0011 | 0.0011 |
+| layer 0 const (|mean|/std) | 332 | 0-22 | 0-22 | 0-22 |
+| largest k_proj bias entry, layer 0 | 90-320 | <= 22 | <= 22 | <= 22 |
+
+All Qwen2.5 checkpoints up to 7B (0.5B, 1.5B, 3B, 7B) have a large key
+bias and collapse (KL 0.6-5.4); from 14B up the bias is small and nothing
+collapses. So the right statement is not "models with a k_proj bias
+collapse" but "models with a near constant key channel collapse", and in
+this family a large bias is what produces that channel. With no channel to
+remove, the consequences flip as the mechanism predicts: centering now
+costs 1.2-2.7x, Hadamard alone now helps (0.65-0.78x), and the per layer
+profile is flat (worst layer 1.3-1.7x the median, no layer 0 spike). KIVI
+is fine at every size. The automatic rule from section 4 does not fire on
+these models, which is the right call.
+
+One new failure: on 72B, centering the values at 2 bits breaks the cache
+(values only int2 goes from 0.0026 to 0.52 KL), while centering the keys
+still helps (0.135 to 0.051). Together with the 7B results this makes
+keys only the default for any centering. We do not know yet why value
+centering hurts; attention sinks are our guess.
+
+The scale ladder is one family. Another family with a large key bias at
+scale could still collapse.
+
 ## 5. Eviction under the same lens
 
 25% budget, 2048 context, mean KL [CI]:
@@ -226,6 +266,10 @@ cannot decide it. The threshold was chosen on the same 7 models.
 
 Paired, by book, on spread PG-19: H2O beats SnapKV on 6 of 7 models (ratio
 0.65-0.80; tied on Granite), both beat StreamingLLM on all 7. The same
+holds on Qwen2.5-14B/32B/72B, Mistral-Small-24B and Qwen3-14B (H2O /
+SnapKV 0.67-0.82, SnapKV / StreamingLLM 0.43-0.47), and within Qwen2.5 the
+gap to StreamingLLM widens with size (H2O / StreamingLLM 0.40, 0.38, 0.35,
+0.29 from 7B to 72B). The same
 order holds at 8k in all 8 (model, budget) cells. Eviction CIs are 3-4x
 wider than quantization CIs: eviction damage is concentrated in a few
 samples.
@@ -381,6 +425,7 @@ tried. H2O at 12.5% flips 10-12% of answers.
   3-5% flips).
 - Perplexity: at 128 samples the PPL change CI includes 0 for int8 on 6 of
   7 models and for KIVI-4 on 5 of 7, while their KL is clearly above 0.
+  At 14B-72B the same: int8 includes 0 on 4 of 4 models, KIVI-4 on 3 of 5.
 
 Our reading: report continuation KL (mean, CI, counts above thresholds),
 flip rate, and at least one retrieval task in which the question comes
@@ -406,8 +451,10 @@ and one harness covering all four families with CIs.
 
 ## 10. Limitations
 
-- 7-8B models only, base models for KL and three instruct models for tasks.
-  No Llama (license), no models above 8B, no MoE, no MLA.
+- KL on seven 7-8B families plus a size ladder (Qwen2.5 0.5B-72B,
+  Mistral-Small-24B, Qwen3-14B) at 2k context; downstream tasks only on
+  three 7-8B instruct models. No Llama (license), no MoE, no MLA. The
+  scale result rests on one family.
 - Teacher forced continuation on books, Wikipedia and code. Methods are
   applied once to the prefill; continuation tokens stay bf16 except in the
   decode time eviction runs.
