@@ -321,6 +321,11 @@ AUTO_EXTRA = [
     ("int4 auto per layer", "quant:bits=4,group=32,center=auto,cgran=layer"),
     ("Hadamard int4 auto per layer", "had:bits=4,group=32,center=auto,cgran=layer"),
 ]
+# threshold follow up (scripts/sweep_autocenter_thr.sh, PG-19 only)
+for _q, _n in (("quant:bits=4", "int4"), ("had:bits=4", "Hadamard int4"), ("quant:bits=2", "int2"), ("had:bits=2", "Hadamard int2")):
+    if _n != "int4":
+        AUTO_EXTRA.append((f"{_n} center=k (keys only)", f"{_q},group=32,center=k"))
+    AUTO_EXTRA += [(f"{_n} auto cthr=20", f"{_q},group=32,center=auto,cthr=20"), (f"{_n} auto cthr=10", f"{_q},group=32,center=auto,cthr=10")]
 
 
 def auto(ctx=2048, metric="kl_mean"):
