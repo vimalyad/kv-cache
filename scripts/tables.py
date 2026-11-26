@@ -3,7 +3,8 @@
     python scripts/tables.py quant      # model x method, mean KL (top1)
     python scripts/tables.py layers     # per layer key sensitivity
     python scripts/tables.py outliers   # key structure at the extreme layers
-    python scripts/tables.py tiers
+    python scripts/tables.py tiers      # tier chains, with paired tests (8k)
+    python scripts/tables.py auto       # center=auto vs plain / centered
     python scripts/tables.py latency
     python scripts/tables.py sig        # paired comparisons with bootstrap CIs
 
@@ -231,18 +232,154 @@ def outliers():
         )
 
 
-def tiers():
+TIER_CHAINS = [
+    "cuda:bf16:0.1>cpu:kivi4:0.4>disk:kivi2",
+    "cuda:bf16:0.25>cpu:kivi2",
+    "cuda:bf16:0.1>cpu:kivi4:0.4>disk:drop",
+    "cuda:bf16:0.25>disk:drop",
+]
+TIER_UNIFORM = "tiered:chain=cpu:kivi4,block=64"
+
+
+def _tier_spec(chain, policy):
+    return f"tiered:chain={chain},policy={policy},block=64"
+
+
+def _pair_cell(m, ra, rb, metric="kl_mean"):
+    """ratio A/B [CI], bold when significant, or '-'."""
+    if not (ra and rb and "per_sample" in ra and "per_sample" in rb):
+        return "-", None
+    xa, xb = ra["per_sample"][metric], rb["per_sample"][metric]
+    if len(xa) != len(xb):
+        return "-", None
+    p = paired(xa, xb, clusters=clusters(m, ra), n_boot=4000)
+    v = p.verdict(lower_is_better=metric != "top1")
+    txt = f"{g(p.ratio)} [{g(p.ratio_lo)}, {g(p.ratio_hi)}]"
+    return (f"**{txt}**" if v != "ns" else txt) + f" ({p.frac_a_lt_b:.0%})", v
+
+
+def tiers(ctx=8192, metric="kl_mean"):
     rows = load_kl()
-    keys = sorted(k for k in rows if k[2].startswith("tiered"))
-    print("| model | chain | policy | mem | KL mean | p99 | max | top1 |")
-    print("|---|---|---|---|---|---|---|---|")
-    for k in keys:
-        r = rows[k][0]
-        spec = dict(x.split("=", 1) for x in k[2].split(":", 1)[1].split(","))
-        print(
-            f"| {short(k[0])} {k[1]} | {spec['chain']} | {spec.get('policy', 'recency')} | {r['kv_bytes_ratio']:.3f} | "
-            f"{r['kl_mean']:.4f} | {r['kl_p99']:.3f} | {r['kl_max']:.1f} | {r['top1_agree']:.3f} |"
-        )
+    keys = sorted(k for k in rows if k[2].startswith("tiered") and k[1] == ctx)
+    models = sorted({k[0] for k in keys})
+    with_ci = any("per_sample" in rows[k][0] for k in keys)
+    if not with_ci:
+        # old files: point values only
+        print("| model | chain | policy | mem | KL mean | p99 | max | top1 |")
+        print("|---|---|---|---|---|---|---|---|")
+        for k in keys:
+            r = rows[k][0]
+            spec = dict(x.split("=", 1) for x in k[2].split(":", 1)[1].split(","))
+            print(
+                f"| {short(k[0])} {k[1]} | {spec['chain']} | {spec.get('policy', 'recency')} | {r['kv_bytes_ratio']:.3f} | "
+                f"{r['kl_mean']:.4f} | {r['kl_p99']:.3f} | {r['kl_max']:.1f} | {r['top1_agree']:.3f} |"
+            )
+        return
+    get = lambda m, spec: (rows.get((m, ctx, spec)) or (None,))[0]  # noqa: E731
+    print(f"Tier chains, {metric} [95% CI], {ctx} context, {OPT.dataset}{' spread' if OPT.spread else ''}"
+          f"{', CI over books' if OPT.books else ''}\n")
+    print("| chain | mem | policy | " + " | ".join(short(m) for m in models) + " |")
+    print("|---|---|---|" + "---|" * len(models))
+    lines = [("all kivi4", TIER_UNIFORM, "-"), ("bf16 10% > kivi2", _tier_spec("cuda:bf16:0.1>cpu:kivi2", "recency"), "recency")]
+    lines += [(c, _tier_spec(c, p), p) for c in TIER_CHAINS for p in ("recency", "score", "score_norm")]
+    for label, spec, pol in lines:
+        rs = [get(m, spec) for m in models]
+        if not any(rs):
+            continue
+        mem = next(f"{r['kv_bytes_ratio']:.3f}" for r in rs if r)
+        print(f"| {label} | {mem} | {pol} | " + " | ".join(cell(m, r, metric) if r else "-" for m, r in zip(models, rs)) + " |")
+
+    print(f"\nPaired, ratio of mean {metric} A/B [95% CI] (share of samples with A < B). Bold = significant.\n")
+    print("| A vs B | " + " | ".join(short(m) for m in models) + " |")
+    print("|---|" + "---|" * len(models))
+    comps = []
+    for c in TIER_CHAINS:
+        comps.append((f"{c}: score_norm vs recency", _tier_spec(c, "score_norm"), _tier_spec(c, "recency")))
+        comps.append((f"{c}: score vs recency", _tier_spec(c, "score"), _tier_spec(c, "recency")))
+    for c in TIER_CHAINS + ["cuda:bf16:0.1>cpu:kivi2"]:
+        for p in ("recency", "score_norm"):
+            if c == "cuda:bf16:0.1>cpu:kivi2" and p != "recency":
+                continue
+            comps.append((f"{c} ({p}) vs all kivi4", _tier_spec(c, p), TIER_UNIFORM))
+    for label, a, b in comps:
+        cells = [_pair_cell(m, get(m, a), get(m, b), metric)[0] for m in models]
+        if any(c != "-" for c in cells):
+            print(f"| {label} | " + " | ".join(cells) + " |")
+
+
+# center=auto: (label, plain, centered, auto)
+AUTO_GROUPS = [
+    ("int4", "quant:bits=4,group=32", "quant:bits=4,group=32,center=1", "quant:bits=4,group=32,center=auto"),
+    ("Hadamard int4", "had:bits=4,group=32", "had:bits=4,group=32,center=1", "had:bits=4,group=32,center=auto"),
+    ("int2", "quant:bits=2,group=32", "quant:bits=2,group=32,center=1", "quant:bits=2,group=32,center=auto"),
+    ("Hadamard int2", "had:bits=2,group=32", "had:bits=2,group=32,center=1", "had:bits=2,group=32,center=auto"),
+]
+AUTO_EXTRA = [
+    ("int4 center=k (keys only)", "quant:bits=4,group=32,center=k"),
+    ("int4 center=autok", "quant:bits=4,group=32,center=autok"),
+    ("int4 auto per layer", "quant:bits=4,group=32,center=auto,cgran=layer"),
+    ("Hadamard int4 auto per layer", "had:bits=4,group=32,center=auto,cgran=layer"),
+]
+
+
+def auto(ctx=2048, metric="kl_mean"):
+    """center=auto against plain and always-centered, per model."""
+    rows = load_kl()
+    get = lambda m, spec: (rows.get((m, ctx, spec)) or (None,))[0]  # noqa: E731
+    models = sorted({k[0] for k in rows if k[1] == ctx and k[2] == AUTO_GROUPS[0][3]})
+    tag = f"{OPT.dataset}{' spread' if OPT.spread else ''}{', CI over books' if OPT.books else ''}"
+    print(f"center=auto, {metric} [95% CI], {ctx} context, {tag}\n")
+    print("| method | " + " | ".join(short(m) for m in models) + " |")
+    print("|---|" + "---|" * len(models))
+    for label, plain, cent, au in AUTO_GROUPS:
+        for name, spec in ((label, plain), (f"{label} centered", cent), (f"{label} auto", au)):
+            print(f"| {name} | " + " | ".join(cell(m, get(m, spec), metric) if get(m, spec) else "-" for m in models) + " |")
+    for name, spec in AUTO_EXTRA:
+        if any(get(m, spec) for m in models):
+            print(f"| {name} | " + " | ".join(cell(m, get(m, spec), metric) if get(m, spec) else "-" for m in models) + " |")
+
+    print("\nauto vs the better of {plain, centered} (picked by mean on the same data), ratio auto/best [95% CI]."
+          " Bold = significant; '(p)' or '(c)' says which one was better.\n")
+    print("| auto vs best | " + " | ".join(short(m) for m in models) + " | auto better / ns / worse |")
+    print("|---|" + "---|" * len(models) + "---|")
+    for label, plain, cent, au in AUTO_GROUPS:
+        cells, tally = [], {"A": 0, "ns": 0, "B": 0}
+        for m in models:
+            rp, rc, ra = get(m, plain), get(m, cent), get(m, au)
+            if not (rp and rc and ra):
+                cells.append("-")
+                continue
+            best, which = (rp, "p") if rp["kl_mean"] <= rc["kl_mean"] else (rc, "c")
+            txt, v = _pair_cell(m, ra, best, metric)
+            if v:
+                tally[v] += 1
+            cells.append(f"{txt} ({which})")
+        print(f"| {label} | " + " | ".join(cells) + f" | {tally['A']} / {tally['ns']} / {tally['B']} |")
+    # the one recipe for every model: Hadamard + auto vs the best int4 per token recipe
+    print("\nHadamard int4 auto vs the best of the 4 per token int4 recipes (plain, centered, Hadamard, Hadamard centered)\n")
+    print("| | " + " | ".join(short(m) for m in models) + " |")
+    print("|---|" + "---|" * len(models))
+    cells = []
+    for m in models:
+        cands = [(n, get(m, s)) for n, s in (("int4", AUTO_GROUPS[0][1]), ("int4 c", AUTO_GROUPS[0][2]),
+                                              ("had", AUTO_GROUPS[1][1]), ("had c", AUTO_GROUPS[1][2]))]
+        cands = [(n, r) for n, r in cands if r]
+        ra = get(m, AUTO_GROUPS[1][3])
+        if not (cands and ra):
+            cells.append("-")
+            continue
+        n, best = min(cands, key=lambda x: x[1]["kl_mean"])
+        cells.append(f"{_pair_cell(m, ra, best, metric)[0]} vs {n}")
+    print("| had auto / best | " + " | ".join(cells) + " |")
+
+    print("\nLayers centered by center=auto (keys; share of heads, averaged over samples; only layers > 0)\n")
+    for m in models:
+        r = get(m, AUTO_GROUPS[0][3])
+        if r and "centered_k" in r:
+            ck, cv = r["centered_k"], r["centered_v"]
+            ks = ", ".join(f"L{i}: {x:.2f}" for i, x in enumerate(ck) if x > 0) or "none"
+            vs = ", ".join(f"L{i}: {x:.2f}" for i, x in enumerate(cv) if x > 0) or "none"
+            print(f"- {short(m)}: K {ks}; V {vs}")
 
 
 def latency():
@@ -263,13 +400,14 @@ def latency():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("table", choices=["quant", "layers", "outliers", "tiers", "latency", "sig"])
+    ap.add_argument("table", choices=["quant", "layers", "outliers", "tiers", "latency", "sig", "auto"])
     ap.add_argument("--dataset", default="pg19")
     ap.add_argument("--spread", action="store_true")
     ap.add_argument("--books", action="store_true", help="resample whole PG-19 books instead of samples")
-    ap.add_argument("--context", type=int, default=2048, help="context length (quant, sig)")
+    ap.add_argument("--context", type=int, default=None, help="context length (default 2048, 8192 for tiers)")
     ap.add_argument("--metric", default="kl_mean", help="kl_mean, top1 or ppl_delta (quant); kl_mean, top1 or kl_max (sig)")
     a = ap.parse_args()
     OPT.dataset, OPT.spread, OPT.books = a.dataset, a.spread, a.books
-    fn = {"quant": quant, "layers": layers, "outliers": outliers, "tiers": tiers, "latency": latency, "sig": sig}[a.table]
-    fn(ctx=a.context, metric=a.metric) if a.table in ("quant", "sig") else fn()
+    fn = {"quant": quant, "layers": layers, "outliers": outliers, "tiers": tiers, "latency": latency, "sig": sig, "auto": auto}[a.table]
+    ctx = a.context or (8192 if a.table == "tiers" else 2048)
+    fn(ctx=ctx, metric=a.metric) if a.table in ("quant", "sig", "tiers", "auto") else fn()
