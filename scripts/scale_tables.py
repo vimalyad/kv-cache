@@ -8,6 +8,7 @@ counterparts. Same conventions as scripts/tables.py (newest file per
     python scripts/scale_tables.py layers
     python scripts/scale_tables.py outliers
     python scripts/scale_tables.py ladder   # Qwen2.5 sizes, int4 collapse vs k bias size
+    python scripts/scale_tables.py center   # centering split into keys / values (32B, 72B)
 """
 
 import argparse
@@ -187,6 +188,31 @@ def outliers(a):
               f"{L[-1]['k_top_const']:.0f} | {L[-1]['eff_err_tok4']:.2f} | {medc:.0f} | {med:.2f} |")
 
 
+CENTER_SPLIT = [
+    ("K2 V2", "quant:bits=2,group=32"),
+    ("K2 V2, center keys", "quant:bits=2,group=32,center=k"),
+    ("K2 V2, center both", "quant:bits=2,group=32,center=1"),
+    ("K2 only", "quant:kbits=2,vbits=16,group=32"),
+    ("K2 only, centered", "quant:kbits=2,vbits=16,group=32,center=1"),
+    ("V2 only", "quant:kbits=16,vbits=2,group=32"),
+    ("V2 only, centered", "quant:kbits=16,vbits=2,group=32,center=1"),
+    ("K4 V4", "quant:bits=4,group=32"),
+    ("K4 V4, center keys", "quant:bits=4,group=32,center=k"),
+    ("K4 V4, center both", "quant:bits=4,group=32,center=1"),
+    ("V4 only, centered", "quant:kbits=16,vbits=4,group=32,center=1"),
+]
+
+
+def center(a):
+    rows = load("pg19")
+    models = ["Qwen2.5-32B", "Qwen2.5-72B"]
+    header(models)
+    for label, spec in CENTER_SPLIT:
+        rs = [rows.get((m, spec)) for m in models]
+        mem = next((f"{r['kv_bytes_ratio']:.2f}" for r in rs if r), "")
+        print(f"| {label} | {mem} | " + " | ".join(cell(r) for r in rs) + " |")
+
+
 def ladder(a):
     rows = load("pg19")
     kb = {}
@@ -207,8 +233,8 @@ def ladder(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["main", "ppl", "sig", "layers", "outliers", "ladder"])
+    ap.add_argument("what", choices=["main", "ppl", "sig", "layers", "outliers", "ladder", "center"])
     ap.add_argument("--dataset", default="pg19")
     ap.add_argument("--metric", default="kl_mean", choices=["kl_mean", "top1", "ppl_delta"])
     a = ap.parse_args()
-    {"main": main_table, "ppl": ppl, "sig": sig, "layers": layers, "outliers": outliers, "ladder": ladder}[a.what](a)
+    {"main": main_table, "ppl": ppl, "sig": sig, "layers": layers, "outliers": outliers, "ladder": ladder, "center": center}[a.what](a)
