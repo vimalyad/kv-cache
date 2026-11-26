@@ -144,13 +144,20 @@ def main(argv=None):
     ap.add_argument("--calib-samples", type=int, default=16)
     ap.add_argument("--calib-len", type=int, default=2048)
     ap.add_argument("--spread", action="store_true", help="spread samples evenly over the dataset text")
+    ap.add_argument("--device-map", default=None, help="e.g. auto: split the model over several GPUs")
     args = ap.parse_args(argv)
 
     device = pick_device(args.device)
     dtype = getattr(torch, args.dtype)
     tok = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype, attn_implementation="kvlab")
-    model = model.to(device).eval()
+    if args.device_map:
+        # weights spread over the GPUs; inputs go to the first one
+        model = AutoModelForCausalLM.from_pretrained(
+            args.model, dtype=dtype, attn_implementation="kvlab", device_map=args.device_map
+        ).eval()
+    else:
+        model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype, attn_implementation="kvlab")
+        model = model.to(device).eval()
 
     methods = [parse(m) for m in args.methods]
     text = load_text(args.dataset)
@@ -224,6 +231,8 @@ def main(argv=None):
         "commit": git_commit(),
         "seconds": round(time.time() - t0, 1),
         "calib": calib_meta,
+        "device_map": args.device_map,
+        "n_gpus": torch.cuda.device_count() if device == "cuda" else 0,
     }
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
