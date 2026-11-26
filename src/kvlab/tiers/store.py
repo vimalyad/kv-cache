@@ -111,6 +111,41 @@ class TieredLayer:
         return torch.cat(ks, -2)[None], torch.cat(vs, -2)[None], torch.cat(idx).to(device)
 
 
+def simulate_layer(k, v, tiers: list[Tier], block: int, assignment: list[int]):
+    """Same output as TieredLayer(...).materialize(k.device, k.dtype) plus
+    bytes_by_tier(), but encodes all blocks of a tier in one batched call and
+    never moves anything off the GPU (bf16 copies are lossless, so for
+    quality only the codec matters). TieredLayer loops over blocks and was
+    the bottleneck of the 8k tier runs."""
+    H, S, D = k.shape[1:]
+    n = S // block
+    kb = k[0, :, : n * block].reshape(H, n, block, D).transpose(0, 1)  # [n, H, block, D]
+    vb = v[0, :, : n * block].reshape(H, n, block, D).transpose(0, 1)
+    nbytes = {t.name: 0 for t in tiers}
+    dec_k, dec_v = [None] * n, [None] * n
+    a = torch.tensor(assignment, dtype=torch.long)
+    for ti, t in enumerate(tiers):
+        sel = (a == ti).nonzero().flatten()
+        if len(sel) == 0:
+            continue
+        p = t.codec.encode(kb[sel.to(k.device)], vb[sel.to(k.device)])
+        nbytes[t.name] += codecs.Codec.nbytes(p)
+        dk, dv = t.codec.decode(p, k.dtype)
+        if dk is None:
+            continue
+        for j, b in enumerate(sel.tolist()):
+            dec_k[b], dec_v[b] = dk[j], dv[j]
+    kept = [b for b in range(n) if dec_k[b] is not None]
+    tail_k, tail_v = k[0, :, n * block :], v[0, :, n * block :]
+    nbytes[tiers[0].name] += (tail_k.numel() + tail_v.numel()) * tail_k.element_size()
+    ks = [torch.stack([dec_k[b] for b in kept], 1).flatten(1, 2)] if kept else []
+    vs = [torch.stack([dec_v[b] for b in kept], 1).flatten(1, 2)] if kept else []
+    k2 = torch.cat(ks + [tail_k.to(k.dtype)], -2)[None]
+    v2 = torch.cat(vs + [tail_v.to(v.dtype)], -2)[None]
+    idx = [torch.arange(b * block, (b + 1) * block) for b in kept] + [torch.arange(n * block, S)]
+    return k2, v2, torch.cat(idx).to(k.device), nbytes
+
+
 def parse_chain(spec: str) -> list[Tier]:
     """'cuda:bf16:0.1>cpu:kivi4:0.4>disk:kivi2' -> list of tiers.
 

@@ -98,7 +98,7 @@ class Identity(Method):
     pass
 
 
-def _centered(fn, x):
+def _centered(fn, x, mask=None):
     """Quantize x - mean_over_tokens(x) and add the mean back.
 
     For keys, adding the same vector c to every key a query sees shifts all
@@ -109,24 +109,111 @@ def _centered(fn, x):
     simply store it (one fp16 vector per head per layer, negligible) and add
     it back for both. The point is that the quantizer no longer spends its
     range on a near constant channel (e.g. from a k_proj bias).
+
+    mask ([B, H, 1, 1], 0 or 1) centers only some heads.
     """
     mu = x.float().mean(-2, keepdim=True)
+    if mask is not None:
+        mu = mu * mask
     return (fn((x.float() - mu)) + mu).to(x.dtype)
+
+
+def const_stat(x: torch.Tensor) -> torch.Tensor:
+    """How close the most constant channel is to a fixed offset, per head.
+
+    max over channels of |mean| / std across tokens, shape [B, H]. A k_proj
+    bias gives values in the hundreds (Qwen2 / Qwen2.5 layer 0 and the last
+    layer); ordinary channels stay in the tens or below."""
+    xf = x.float()
+    if xf.shape[-2] < 2:
+        return torch.zeros(xf.shape[:-2], device=x.device)
+    mu = xf.mean(-2).abs()
+    sd = xf.std(-2)
+    # an exactly constant nonzero channel counts as infinitely constant, an
+    # all zero channel as not constant at all
+    r = torch.where(sd > 1e-6, mu / sd.clamp(min=1e-6), torch.where(mu > 1e-6, torch.inf, 0.0))
+    return r.amax(-1)
+
+
+# default threshold for center=auto, see docs/findings/autocenter_tiers.md
+CENTER_THR = 50.0
 
 
 class PerTokenQuant(Method):
     """Both K and V quantized per token (groups along head_dim).
-    center=1 removes the per channel mean over tokens first (see _centered)."""
 
-    def apply(self, layer, k, v, ctx):
+    center=1 removes the per channel mean over tokens first (see _centered),
+    for K and V. center=k centers keys only. center=auto centers a tensor
+    only where const_stat exceeds cthr (default CENTER_THR), decided per KV
+    head (cgran=head, default) or for the whole layer (cgran=layer: center
+    every head if any head exceeds). center=autok is auto for keys, values
+    never centered.
+    """
+
+    def __post_init__(self):
+        # per layer counts of what center=auto did, for report()
+        self.clog = {}
+
+    def _masks(self, layer, k, v):
+        """(kmask, vmask): None (no centering), 1.0 (center all) or a [B,H,1,1] mask."""
+        c = str(self.params.get("center", 0))
+        if c in ("0", ""):
+            return None, None
+        if c == "1":
+            return 1.0, 1.0
+        if c == "k":
+            return 1.0, None
+        if c not in ("auto", "autok"):
+            raise ValueError(f"center={c!r}, expected 0, 1, k, auto or autok")
+        thr = float(self.params.get("cthr", CENTER_THR))
+        per_layer = self.params.get("cgran", "head") == "layer"
+        out, log = [], self.clog.setdefault(layer, {"n": 0, "k": 0.0, "v": 0.0, "kstat": [], "vstat": []})
+        log["n"] += 1
+        for name, x in (("k", k), ("v", v)):
+            st = const_stat(x)  # [B, H]
+            log[f"{name}stat"].append(float(st.max()))
+            if name == "v" and c == "autok":
+                out.append(None)
+                continue
+            m = st > thr
+            if per_layer:
+                m = m.any(-1, keepdim=True).expand_as(m)
+            log[name] += float(m.float().mean())
+            out.append(m.float()[..., None, None] if bool(m.any()) else None)
+        return tuple(out)
+
+    def _quant(self, k, v, kmask, vmask):
         kb = self.params.get("kbits", self.params.get("bits", 8))
         vb = self.params.get("vbits", self.params.get("bits", 8))
         g = self.params.get("group")
-        qk = lambda x: fake_quant(x, kb, -1, g)
-        qv = lambda x: fake_quant(x, vb, -1, g)
-        if self.params.get("center"):
-            return _centered(qk, k), _centered(qv, v), None
-        return qk(k), qv(v), None
+        qk = lambda x: fake_quant(x, kb, -1, g)  # noqa: E731
+        qv = lambda x: fake_quant(x, vb, -1, g)  # noqa: E731
+
+        def one(fn, x, m):
+            if m is None:
+                return fn(x)
+            return _centered(fn, x, None if isinstance(m, float) else m)
+
+        return one(qk, k, kmask), one(qv, v, vmask)
+
+    def apply(self, layer, k, v, ctx):
+        kq, vq = self._quant(k, v, *self._masks(layer, k, v))
+        return kq, vq, None
+
+    def report(self, full_bytes):
+        if not self.clog:
+            return {}
+        layers = sorted(self.clog)
+        med = lambda xs: sorted(xs)[len(xs) // 2]  # noqa: E731
+        L = [self.clog[i] for i in layers]
+        return {
+            # share of (sample, head) pairs that got centered, per layer
+            "centered_k": [round(x["k"] / x["n"], 4) for x in L],
+            "centered_v": [round(x["v"] / x["n"], 4) for x in L],
+            # median over samples of the largest per head const_stat
+            "cstat_k": [round(med(x["kstat"]), 2) for x in L],
+            "cstat_v": [round(med(x["vstat"]), 2) for x in L],
+        }
 
     def bytes_per_layer(self, k, v):
         kb = self.params.get("kbits", self.params.get("bits", 8))
@@ -141,12 +228,17 @@ class HadamardQuant(PerTokenQuant):
     """Rotate along head_dim with a Hadamard matrix, quantize per token, rotate
     back (QuaRot / TurboQuant style, without the learned or random parts). In a
     real kernel the query would be rotated too and the inverse never applied;
-    since H is orthogonal the attention scores come out the same."""
+    since H is orthogonal the attention scores come out the same.
+
+    center=auto looks at the unrotated tensors: the rotation spreads a
+    constant channel over all channels, which hides it from const_stat.
+    Centering itself commutes with the rotation (mean(xH) = mean(x) H)."""
 
     def apply(self, layer, k, v, ctx):
+        masks = self._masks(layer, k, v)
         H = hadamard(k.shape[-1], k.device).to(torch.float32)
         kr, vr = (k.float() @ H), (v.float() @ H)
-        kq, vq, _ = super().apply(layer, kr, vr, ctx)
+        kq, vq = self._quant(kr, vr, *masks)
         return (kq @ H.T).to(k.dtype), (vq @ H.T).to(v.dtype), None
 
 
@@ -286,7 +378,7 @@ class Tiered(Method):
         self.last_bytes = None
 
     def apply(self, layer, k, v, ctx):
-        from kvlab.tiers.store import TieredLayer, assign_blocks
+        from kvlab.tiers.store import assign_blocks, simulate_layer
 
         S = k.shape[-2]
         n = S // self.block
@@ -301,9 +393,7 @@ class Tiered(Method):
                 acc = acc / torch.arange(S, 0, -1, device=acc.device, dtype=acc.dtype)
             scores = acc[: n * self.block].view(n, self.block).sum(-1).tolist()
         assignment = assign_blocks(n, self.tiers, self.policy, scores)
-        store = TieredLayer(k, v, self.tiers, self.block, assignment)
-        self.last_bytes = store.bytes_by_tier()
-        k2, v2, idx = store.materialize(k.device, k.dtype)
+        k2, v2, idx, self.last_bytes = simulate_layer(k, v, self.tiers, self.block, assignment)
         return k2, v2, idx
 
     def bytes_per_layer(self, k, v):
