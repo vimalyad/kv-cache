@@ -378,7 +378,7 @@ class Tiered(Method):
         self.last_bytes = None
 
     def apply(self, layer, k, v, ctx):
-        from kvlab.tiers.store import TieredLayer, assign_blocks
+        from kvlab.tiers.store import assign_blocks, simulate_layer
 
         S = k.shape[-2]
         n = S // self.block
@@ -393,9 +393,7 @@ class Tiered(Method):
                 acc = acc / torch.arange(S, 0, -1, device=acc.device, dtype=acc.dtype)
             scores = acc[: n * self.block].view(n, self.block).sum(-1).tolist()
         assignment = assign_blocks(n, self.tiers, self.policy, scores)
-        store = TieredLayer(k, v, self.tiers, self.block, assignment)
-        self.last_bytes = store.bytes_by_tier()
-        k2, v2, idx = store.materialize(k.device, k.dtype)
+        k2, v2, idx, self.last_bytes = simulate_layer(k, v, self.tiers, self.block, assignment)
         return k2, v2, idx
 
     def bytes_per_layer(self, k, v):

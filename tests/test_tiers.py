@@ -81,3 +81,19 @@ def test_batched_codec_matches_per_block():
     for i in range(5):
         ki, vi = c.decode(c.encode(k[i], v[i]), torch.float32)
         assert torch.allclose(kb[i], ki) and torch.allclose(vb[i], vi)
+
+
+def test_simulate_layer_matches_tiered_layer():
+    from kvlab.tiers.store import simulate_layer
+    torch.manual_seed(0)
+    k = torch.randn(1, 2, 300, 64).to(torch.bfloat16)
+    v = torch.randn(1, 2, 300, 64).to(torch.bfloat16)
+    for chain in ("cuda:bf16:0.25>cpu:kivi4:0.25>disk:kivi2", "cuda:bf16:0.25>cpu:kivi4:0.25>disk:drop", "cpu:kivi4"):
+        tiers = parse_chain(chain)
+        for policy in ("recency", "score"):
+            a = assign_blocks(300 // 16, tiers, policy, list(range(18, 0, -1)))
+            st = TieredLayer(k, v, tiers, 16, a)
+            k1, v1, i1 = st.materialize("cpu", torch.bfloat16)
+            k2, v2, i2, nb = simulate_layer(k, v, tiers, 16, a)
+            assert torch.equal(k1, k2) and torch.equal(v1, v2) and torch.equal(i1, i2)
+            assert nb == st.bytes_by_tier()
