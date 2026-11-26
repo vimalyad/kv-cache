@@ -136,7 +136,7 @@ def const_stat(x: torch.Tensor) -> torch.Tensor:
 
 
 # default threshold for center=auto, see docs/findings/autocenter_tiers.md
-CENTER_THR = 100.0
+CENTER_THR = 50.0
 
 
 class PerTokenQuant(Method):

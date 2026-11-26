@@ -15,8 +15,8 @@ if [ -n "${STATS:-}" ]; then
 fi
 METHODS="identity \
   int4 quant:bits=4,group=32,center=1 quant:bits=4,group=32,center=k \
-  quant:bits=4,group=32,center=auto quant:bits=4,group=32,center=autok quant:bits=4,group=32,center=auto,cgran=layer \
-  had4 had:bits=4,group=32,center=1 had:bits=4,group=32,center=auto had:bits=4,group=32,center=auto,cgran=layer \
+  quant:bits=4,group=32,center=auto quant:bits=4,group=32,center=auto,cthr=200 quant:bits=4,group=32,center=auto,cgran=layer \
+  had4 had:bits=4,group=32,center=1 had:bits=4,group=32,center=auto had:bits=4,group=32,center=auto,cthr=200 had:bits=4,group=32,center=auto,cgran=layer \
   int2 quant:bits=2,group=32,center=1 quant:bits=2,group=32,center=auto \
   had2 had:bits=2,group=32,center=1 had:bits=2,group=32,center=auto"
 for ds in $DATASETS; do

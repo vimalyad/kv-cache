@@ -316,7 +316,8 @@ AUTO_GROUPS = [
 ]
 AUTO_EXTRA = [
     ("int4 center=k (keys only)", "quant:bits=4,group=32,center=k"),
-    ("int4 center=autok", "quant:bits=4,group=32,center=autok"),
+    ("int4 auto cthr=200", "quant:bits=4,group=32,center=auto,cthr=200"),
+    ("Hadamard int4 auto cthr=200", "had:bits=4,group=32,center=auto,cthr=200"),
     ("int4 auto per layer", "quant:bits=4,group=32,center=auto,cgran=layer"),
     ("Hadamard int4 auto per layer", "had:bits=4,group=32,center=auto,cgran=layer"),
 ]
