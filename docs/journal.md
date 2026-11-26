@@ -562,3 +562,27 @@ code.
 - Quantization CIs are tight (about 3-5%); eviction CIs are 3-4x wider.
 - Not yet rechecked with CIs: the tier table (score_norm vs recency
   10-25% needs a paired test) and latency.
+
+## 2026-11-26: automatic centering, tier CIs (details in docs/findings/autocenter_tiers.md)
+
+- `center=auto`: per KV head, center the keys only if some key channel has
+  |mean|/std above 50 over the prefill. It fires on layer 0, parts of
+  layers 1 and 3 and the last layer of Qwen2 / Qwen2.5, and nowhere on the
+  other five models (their max is 32; the bias models reach 270-630).
+- **Hadamard int4 + auto is never significantly worse than the best hand
+  picked int4 recipe** (5 better, 16 ties, 0 worse over 7 models x 3
+  datasets). It is the recipe to recommend.
+- **Correction:** part of "centering hurts the other models" was value
+  centering. Keys only beats keys + values in 81 of 84 cells. No value
+  channel is near constant (max 19).
+- **At 2 bits the rule fails.** Centering rescues Qwen3 (Hadamard int2 0.145
+  vs 1.40) at a statistic of 18 but hurts Mistral 2.8x at 20. Something
+  else is going on at 2 bits; open question.
+- **Tiers, 128 spread samples, 3 models, paired:** score_norm beats
+  recency in 11 of 12 cells, but by 1-23%, not 10-25% (18-23% when cold
+  blocks are dropped, 1-13% with a 2 bit cold tier). Raw score is 4.6-8.7x
+  worse on drop chains, 1.7-2.4x on 2 bit chains. Uniform KIVI-4 beats the
+  best chain at equal memory by 4.3-6.2x. Qwen3 all-KIVI-4 is 0.0025, not
+  0.0046; the old samples contained the unstable token.
+- The tier simulation in the KL harness is now batched (bit identical,
+  about 6x faster).

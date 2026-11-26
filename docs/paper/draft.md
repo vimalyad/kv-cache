@@ -23,8 +23,11 @@ instruct models. Across seven 7-8B model families we find:
    spends its whole range on it. Layer 0 alone carries 98% of the damage.
    Subtracting the per channel mean before quantizing fixes it at no memory
    cost (4.84 -> 0.0033), and rotation (Hadamard) on its own makes it worse.
-   Centering hurts models without the bias, so it should only be switched
-   on where the channel exists.
+   Centering the values, or centering models without the bias, hurts, so
+   we center keys only and only in heads where the channel is detected
+   (|mean|/std > 50). With Hadamard rotation this automatic rule is never
+   significantly worse than the best hand picked int4 recipe on 7 models
+   and 3 datasets.
 2. Multiple choice accuracy hides this broken cache (-1.6 MMLU points), and
    perplexity cannot tell a good 4 bit cache from bf16 at 128 samples (the
    PPL change CI includes 0 for int8 on 6 of 7 models).
@@ -32,10 +35,11 @@ instruct models. Across seven 7-8B model families we find:
    SnapKV on continuation KL on 6 of 7 models, but SnapKV finds every
    passkey at 12.5% budget while H2O finds 0-10%.
 4. In a tiered cache, placement decides quality, not just latency: uniform
-   4 bit beats bf16 / 4 / 2 bit chains at the same memory, raw accumulated
-   attention is a bad placement score (it is biased toward old tokens)
-   and needs per query normalization, and restoring compressed blocks from
-   pinned CPU is 18-39x faster than recomputing a 32k prefill.
+   4 bit beats the best bf16 / 4 / 2 bit chain at the same memory by
+   4.3-6.2x, raw accumulated attention is a bad placement score (biased
+   toward old tokens, up to 8.7x worse than recency) and needs per query
+   normalization, and restoring compressed blocks from pinned CPU is
+   18-39x faster than recomputing a 32k prefill.
 
 ## 1. Introduction
 
@@ -178,15 +182,37 @@ The fixes follow directly:
 - **Skip the first and last layer** (keep them bf16): 0.0053 at 0.35
   memory.
 
-Centering is not free on the other models: it is 1.1-3.5x worse than plain
-per token int4 on Mistral, Qwen3 and Granite (significant on every
-dataset), and plain Hadamard beats Hadamard + centering by 1.6-3.6x on
-Mistral and Granite. The recipe is therefore: center where a constant
-channel exists, which is cheap to detect from the prefill, and rotate
-otherwise.
+Centering is not free on the other models: centering keys and values is
+1.1-3.5x worse than plain per token int4 on Mistral, Qwen3 and Granite
+(significant on every dataset), and plain Hadamard beats Hadamard +
+centering by 1.6-3.6x on Mistral and Granite. Much of that cost comes from
+the values: centering keys only beats centering both in 81 of 84 cells and
+is never worse. No value channel is close to constant (the largest V
+statistic on any model is 19).
 
-TODO (running): `center=auto`, per layer detection with a threshold on
-|mean|/std, evaluated on all 7 models and 3 datasets.
+**Automatic centering.** Per KV head, compute the largest |mean|/std of
+any key channel over the prefill tokens, before any rotation, and center
+that head's keys only if it is above 50. On the bias models this picks all
+heads of layer 0, a quarter to half of the heads in layers 1 and 3, and a
+quarter of the last layer. On the other five models it never fires; their
+largest statistic on any dataset is 32, against 270-630 at layer 0 of the
+bias models. Compared with the better of plain and centered per model and
+dataset (21 cells, paired by book):
+
+| recipe | better / not sig. / worse |
+|---|---|
+| Hadamard int4 + auto | 5 / 16 / 0 |
+| int4 + auto | 1 / 16 / 4 |
+| int2 + auto | 0 / 9 / 12 |
+| Hadamard int2 + auto | 0 / 12 / 9 |
+
+Hadamard int4 with automatic centering is never significantly worse than
+the best int4 recipe we found by hand, and 9-14% better on the bias
+models. At 2 bits the rule breaks: centering helps Qwen3 a lot (Hadamard
+int2 0.145 vs 1.40) although its statistic is only 18, and it makes
+Mistral 2.8x worse at a statistic of 20. So at 2 bits the constant channel
+is not the only thing centering fixes, and a threshold on this statistic
+cannot decide it. The threshold was chosen on the same 7 models.
 
 ## 5. Eviction under the same lens
 
@@ -269,8 +295,11 @@ quality at demotion time. A policy decides which blocks go where: recency
 (sinks and newest blocks on top), raw accumulated attention, or attention
 normalized by the number of queries that could have attended to the block.
 
-Quality, 8k context, 64 samples (TODO: 128 sample reruns with paired CIs
-are running):
+Quality, 8k context (an early 64 sample run; the 128 sample spread reruns
+with paired tests are in docs/findings/autocenter_tiers.md and change the
+numbers but not the order; Qwen3 all-KIVI-4 drops to 0.0025 [0.0024,
+0.0026] once the unstable token from section 5 is no longer in the
+samples):
 
 | chain | policy | mem | Qwen2.5 | Qwen3 |
 |---|---|---|---|---|
@@ -283,15 +312,18 @@ are running):
 | same | raw score | 0.22 | 0.26 | 0.30 |
 | GPU bf16 25% > drop | recency | 0.25 | 0.069 | 0.093 |
 
-- At equal memory, uniform KIVI-4 beats the precision chain by 5-7x.
+- At equal memory, uniform KIVI-4 beats the best precision chain by
+  4.3-6.2x (Qwen2.5, Qwen3, Mistral, paired, 128 samples).
   Keeping a few blocks in bf16 does not pay for pushing the rest to 2 bit.
   Chains only start to make sense below the budget where uniform 4 bit
   fits, and there quantizing cold blocks beats dropping them.
 - Raw accumulated attention is a bad placement score. Old blocks have been
   visible to more queries, so they collect more attention just by being
-  old, and recent blocks get pushed down. It is 4-10x worse than recency.
-  Divided by the number of queries that could attend to the block, it
-  beats recency by 10-25% (CI pending). The same old-token bias explains
+  old, and recent blocks get pushed down. It is 4.6-8.7x worse than
+  recency on chains that drop cold blocks and 1.7-2.4x on chains with a 2
+  bit cold tier. Divided by the number of queries that could attend to
+  the block, it beats recency in 11 of 12 (model, chain) cells, by 18-23%
+  when cold blocks are dropped and 1-13% when they are kept at 2 bit. The same old-token bias explains
   H2O's retrieval failures in section 8.
 
 Latency (Qwen3-8B, H100, O_DIRECT reads with 4 threads, compiled dequant,
