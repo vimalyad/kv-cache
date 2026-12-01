@@ -13,6 +13,7 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest"]
+plots = ["matplotlib>=3.9"]
 infra = [
     "daytona[v0-sdk]>=2.2.0",
     "python-dotenv>=1.2.4",
