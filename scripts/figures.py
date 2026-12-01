@@ -137,7 +137,7 @@ def quant():
     for s in ax.spines.values():
         s.set_visible(False)
     ax.axvline(4.5, color="white", lw=3)  # bias models on the right
-    ax.text(5.5, -0.8, "large k_proj bias", ha="center", fontsize=7, color=INK2)
+    ax.text(5.5, -0.8, "near constant key channel", ha="center", fontsize=7, color=INK2)
     cb = fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
     cb.set_label("mean KL (log)")
     cb.outline.set_visible(False)

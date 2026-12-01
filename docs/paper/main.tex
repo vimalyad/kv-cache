@@ -1,0 +1,600 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\tbd}[1]{\textcolor{red}{[#1]}}
+
+\title{Where KV Cache Compression Breaks:\\a Divergence Based Look at Quantization, Eviction,\\Low Rank and Tiered Caches}
+\author{Vimal Kumar Yadav}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+KV cache compression is usually judged by perplexity or benchmark accuracy,
+and both average away most of what changes. We evaluate quantization,
+eviction, low rank projection and tiered GPU/CPU/disk caches on one teacher
+forced harness that measures the per token KL divergence between the
+compressed and the uncompressed model, with bootstrap confidence intervals,
+on seven 7--8B model families and a size ladder from 0.5B to 72B, and we check
+the results against retrieval, long document QA and multiple choice. Plain per
+token 4-bit keys are fine on most models but collapse on Qwen2 and on Qwen2.5
+up to 7B (KL 0.6--5.4, 0 of 120 passkeys retrieved). The cause is a key channel
+that is nearly constant across tokens: attention ignores a constant key
+offset, but per token quantization spends its range on it. The channel, not
+the presence of a key bias, predicts the outcome on all 12 models we measured,
+and centering the keys only in heads where it is detected fixes the collapse at
+no memory cost. Multiple choice accuracy and perplexity both hide this broken
+cache. KL ranks eviction methods differently from retrieval: H2O is ahead of
+SnapKV on continuation KL, yet SnapKV retrieves every passkey at a 12.5\%
+budget where H2O finds almost none. In tiered caches, uniform 4-bit storage
+beats bf16/4/2-bit precision chains at equal memory by 4.3--6.2$\times$, and raw
+accumulated attention misplaces blocks because it favours old tokens.
+\end{abstract}
+
+\section{Introduction}
+
+A KV cache stores, for every past token and every layer, the key and value
+vectors that attention reads. At 32k tokens an 8B model's cache is 4.6\,GB in
+bf16, so serving systems compress it, by quantization, eviction or low rank
+projection, or move it down a chain of memories (GPU HBM, pinned CPU memory,
+local disk) and bring it back when a session resumes
+\citep{gao2024cachedattention,qin2025mooncake}.
+
+Papers on each family tend to report the metric their method looks good on,
+on the models they picked. That makes simple questions hard to answer. Does
+4-bit work on any model? Which eviction method should one use? Is a hierarchy
+with bf16 at the top and 2-bit at the bottom a good idea?
+
+We take one measurement and apply it the same way to everything: the per token
+KL divergence between the next token distributions of the compressed and the
+uncompressed model, on the same text, teacher forced. KL is zero only if
+nothing changed, it is sensitive to changes that do not flip the top token
+\citep{dutta2024accuracy}, and it can be split by token, position, layer and
+sample. We report its mean with bootstrap confidence intervals, its tails and
+top-1 agreement, and we test how well it predicts changes on downstream tasks.
+
+Our contributions are:
+\begin{itemize}
+  \item A harness that runs quantization, eviction, low rank and tiered caches on
+        HF transformers, with real packed bytes and measured restore latencies,
+        applied to seven 7--8B families and a Qwen2.5 ladder from 0.5B to 72B.
+  \item A mechanism for the per token int4 collapse on some models: a near
+        constant key channel at the first and last layer. It predicts the outcome
+        on all 12 models measured, explains why rotation makes these models
+        worse, and leads to a free fix (automatic key centering).
+  \item Evidence that perplexity and multiple choice accuracy miss failures that
+        KL and generation tasks catch, and that KL ranks eviction methods
+        differently from retrieval.
+  \item A quality and latency study of tiered KV caches, showing that the
+        placement decides quality, not just latency.
+\end{itemize}
+
+\section{Setup}
+
+\paragraph{Models.} Base models in bf16: Qwen2-7B \citep{qwen2}, Qwen2.5-7B
+\citep{qwen25}, Qwen3-8B \citep{qwen3} (the released post-trained hybrid
+checkpoint), Mistral-7B-v0.3 \citep{jiang2023mistral}, OLMo-2-1124-7B
+\citep{olmo2}, Falcon3-7B-Base and Granite-3.3-8B-base. Qwen2 and Qwen2.5 have a
+bias on the key projection; Qwen3 and OLMo-2 use QK-norm. For scale we add
+Qwen2.5 at 0.5B, 1.5B, 3B, 14B, 32B and 72B (72B in bf16 over two H100s),
+Mistral-Small-24B and Qwen3-14B. Downstream tasks use Qwen2.5-7B-Instruct,
+Qwen3-8B with thinking off, and Mistral-7B-Instruct-v0.3.
+
+\paragraph{Harness.} For each sample we prefill a context of $C$ tokens (2048 or
+8192) and copy the cache. The method is applied to the cached post-RoPE keys and
+values. We then score the next 256 tokens of the real text with both caches,
+using explicit positions so that eviction does not shift RoPE; the continuation
+tokens themselves stay in bf16. For every scored token $t$ we record
+$\KL(p_t \,\|\, q_t)$, where $p_t$ is the uncompressed and $q_t$ the
+compressed next token distribution, top-1 agreement, and the negative log
+likelihood of the true token.
+
+\paragraph{Data.} PG-19 test \citep{rae2020pg19} is the main set, with
+WikiText-103 test \citep{merity2017wikitext} and Python code
+(codeparrot-clean-valid) as checks. Samples are spread evenly over all 20 PG-19
+books used. An earlier version took the first chunks of the text, so all its
+samples came from three books; rerunning with spread samples changed no
+conclusion.
+
+\paragraph{Statistics.} 128 samples per cell unless noted. Confidence
+intervals are 95\% bootstrap intervals \citep{efron1979bootstrap} that resample
+samples (or whole books), not tokens, since tokens of one sample are not
+independent. Comparisons of two methods are paired on the same samples. About
+360 comparisons were run without a multiple testing correction, so ratios
+between 0.9 and 1.1 should be read as fragile.
+
+\paragraph{Memory.} Bytes of the stored cache, including scales, zero points and
+full precision residual windows, divided by the bf16 cache.
+
+\paragraph{Methods.} Per token quantization (int8, int4, int2; groups of 32
+channels; asymmetric min/max), the same after a Hadamard rotation of each
+group \citep{ashkboos2024quarot}, and KIVI \citep{liu2024kivi} (keys per
+channel, values per token, 128 recent tokens in bf16). Eviction: StreamingLLM
+\citep{xiao2024streamingllm}, H2O \citep{zhang2023h2o}, SnapKV
+\citep{li2024snapkv} and PyramidKV \citep{cai2024pyramidkv}, all per KV head.
+Low rank: a Palu style \citep{chang2025palu} projection with a basis fitted on
+held out text. Tiered caches are described in Section~\ref{sec:tiers}.
+
+\section{Quantization across families}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figures/fig_quant.pdf}
+  \caption{Mean KL to the bf16 model, PG-19, 2k context, 128 samples. Per token
+  int4 and Hadamard int4 collapse on Qwen2-7B and Qwen2.5-7B only. Automatic
+  key centering (Section~\ref{sec:fix}) removes the collapse there and changes
+  nothing on the other five models. KIVI-4 uses slightly more memory
+  (0.36 vs 0.31) because of its bf16 residual window.}
+  \label{fig:quant}
+\end{figure}
+
+Figure~\ref{fig:quant} shows the main quantization results (full numbers in
+Table~\ref{tab:quant} in the appendix). Three things stand out.
+\begin{itemize}
+  \item Per token int4 is fine on five families (KL 0.0013--0.011) and collapses
+        on Qwen2-7B (3.93 [3.83, 4.02]) and Qwen2.5-7B (4.89 [4.77, 5.00]). The
+        collapse is the same on WikiText-103 and code, and on
+        Qwen2.5-7B-Instruct (5.48).
+  \item Per channel keys (KIVI) never collapse and are the best 4-bit option on
+        every model, at somewhat more memory.
+  \item A Hadamard rotation helps the models without the collapse (1.5--2.2$\times$
+        lower KL on Falcon3, Mistral, Qwen3 and Granite; neutral on OLMo-2) and
+        makes the collapsing models slightly worse.
+\end{itemize}
+
+\section{A near constant key channel}
+\label{sec:mechanism}
+
+\paragraph{One layer carries the damage.} Quantizing the keys to int4 in a
+single layer while keeping everything else in bf16 locates the problem
+(Figure~\ref{fig:layers}). On Qwen2.5-7B, layer 0 alone gives KL 4.75
+[4.65, 4.84], 98\% of the all layer value and about 1370$\times$ the worst middle
+layer; the last layer is second (0.14). Qwen2-7B looks the same. On models
+that do not collapse, no layer stands out; on Qwen3-8B, layer 0 and layer 5
+are not significantly different.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.55\linewidth]{figures/fig_layers.pdf}
+  \caption{KL when only one layer's keys are quantized to per token int4. The
+  two collapsing models have spikes at the first and the last layer; the
+  others, including Qwen2.5-32B, are flat. The x axis is relative depth so that
+  models with different numbers of layers line up.}
+  \label{fig:layers}
+\end{figure}
+
+\paragraph{The channel.} In those layers one key channel is almost constant
+across tokens: the ratio $|\text{mean}|/\text{std}$ over tokens of the most
+constant channel is 332 at layer 0 of Qwen2.5-7B and 398 for Qwen2-7B, against
+0--18 on Falcon3, Mistral, OLMo-2 and Granite and 7 on Qwen3-8B.
+
+\paragraph{Why it breaks per token quantization.} The softmax over
+$q^\top k_j$ does not change if every key gets the same offset $c$, because
+$q^\top(k_j + c) = q^\top k_j + q^\top c$ adds the same constant to every
+logit. A channel that is constant across tokens is such an offset, so
+attention does not depend on it. A per token quantizer, however, sees it as
+the largest entry of every key and sets its step size from it, leaving almost
+no levels for the part of the key that varies between tokens. Measured on that
+varying part only, the int4 error is 1.9$\times$ the signal at layer 0 of
+Qwen2-7B and Qwen2.5-7B, against 0.11--0.36$\times$ on the other models.
+Per channel quantization is immune, because the constant channel gets its own
+scale. A Hadamard rotation spreads the offset over all channels of each group,
+so every group's range is now set by it, which is why rotation alone does not
+help these models.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_scale.pdf}
+  \caption{The Qwen2.5 size ladder, PG-19, 2k context. (a) Per token int4 and
+  Hadamard int4 collapse at every size up to 7B and work from 14B up; KIVI-4 is
+  fine everywhere. (b) The most constant key channel at layer 0 is far above
+  the detection threshold up to 7B and below it from 14B up. All sizes have a
+  key bias; from 14B up it is small.}
+  \label{fig:scale}
+\end{figure}
+
+\paragraph{It is the channel, not the bias.} All Qwen2.5 sizes have a bias on
+the key projection, so we tested whether the bias alone predicts the collapse
+(Figure~\ref{fig:scale}). Every checkpoint up to 7B has a large key bias
+(largest entry 90--320 at layer 0), a near constant channel ($|\text{mean}|/\text{std}$
+112--1703), and collapses (KL 0.6--5.4). From 14B up the largest bias entry is
+22 or less, no channel is near constant, and per token int4 works (KL 0.0033,
+0.0020 and 0.0018 for 14B, 32B and 72B). With no channel, the side effects flip
+the way the mechanism predicts: Hadamard alone now helps (0.65--0.78$\times$),
+and the per layer profile is flat. Across all 12 models we measured, the
+presence of a near constant key channel predicts the collapse; the presence of
+a key bias does not. This is related to the massive activations and attention
+sinks studied by \citet{sun2024massive} and \citet{xiao2024streamingllm}, but
+the failure mode here is a property of the per token quantizer's range, not of
+attention itself.
+
+\section{Fixes}
+\label{sec:fix}
+
+\paragraph{Centering.} Subtract the per channel mean over the cached tokens
+before quantizing, store the mean (one vector per layer and head), and add it
+back after. On Qwen2.5-7B this takes per token int4 from 4.89 to 0.0032 at the
+same memory, and on Qwen2-7B from 3.93 to 0.0029, on every dataset
+(1250--1750$\times$). With a Hadamard rotation it reaches 0.0021, better than
+centering alone on all 7 models and 3 datasets (21 of 21 cells).
+
+\paragraph{Center keys only, and only where needed.} Centering is not free.
+Centering keys and values is 1.1--3.5$\times$ worse than plain int4 on Mistral,
+Qwen3 and Granite, and plain Hadamard beats Hadamard with centering by
+1.6--3.6$\times$ on Mistral and Granite. Much of this cost comes from the
+values: centering the keys only is better than centering both in 81 of 84
+cells and never worse, and no value channel is close to constant (the largest
+value statistic on any model is 19). At 72B, centering the values at 2 bits
+breaks the cache (value only int2 goes from 0.0026 to 0.52) while centering the
+keys still helps.
+
+\paragraph{Automatic centering.} Per KV head, we compute the largest
+$|\text{mean}|/\text{std}$ of any key channel over the prefill tokens, before
+any rotation, and center that head's keys only if it exceeds 50. On Qwen2-7B
+and Qwen2.5-7B this selects all heads of layer 0, a quarter to half of the
+heads of layers 1 and 3, and a quarter of the last layer. On the other five
+families and on Qwen2.5 from 14B up it never fires (their largest statistic is
+32, against 270--630 at layer 0 of the collapsing models). Paired against the
+better of plain and centered per model and dataset, Hadamard int4 with
+automatic centering is significantly better in 5 of 21 cells and never
+significantly worse (Table~\ref{tab:auto}). It is the 4-bit recipe we
+recommend. At 2 bits the rule fails: centering helps Qwen3-8B a lot (Hadamard
+int2 1.40 to 0.145) although its statistic is only 18, and makes Mistral
+2.8$\times$ worse at a statistic of 20, so something other than the constant
+channel matters at 2 bits. The threshold was chosen on the same seven models.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lccc}
+    \toprule
+    recipe vs.\ the better of plain and centered & better & not significant & worse \\
+    \midrule
+    Hadamard int4 + automatic centering & 5 & 16 & 0 \\
+    int4 + automatic centering & 1 & 16 & 4 \\
+    Hadamard int2 + automatic centering & 0 & 12 & 9 \\
+    int2 + automatic centering & 0 & 9 & 12 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Automatic centering, paired tests by book over 7 models $\times$ 3
+  datasets (PG-19, WikiText-103, code), 2k context.}
+  \label{tab:auto}
+\end{table}
+
+A simpler alternative is to keep the first and the last layer in bf16: per
+token int4 then gives 0.0053 on Qwen2.5-7B at 0.35 instead of 0.31 memory.
+
+\section{Eviction under the same lens}
+
+At a 25\% budget and 2k context, H2O has lower KL than SnapKV on 6 of 7 models
+(ratio 0.65--0.80, paired by book; tied on Granite), and both beat
+StreamingLLM on all seven (Table~\ref{tab:quant}). The same order holds at 8k in
+all 8 (model, budget) cells, and on Qwen2.5-14B/32B/72B, Mistral-Small-24B and
+Qwen3-14B. Within Qwen2.5 the gap to StreamingLLM widens with size
+(H2O/StreamingLLM ratio 0.40, 0.38, 0.35, 0.29 from 7B to 72B). Eviction
+intervals are 3--4$\times$ wider than quantization intervals, because the damage
+is concentrated in a few samples.
+
+At similar memory (0.24 vs.\ 0.25), KIVI-2 against H2O is a tie or a win for
+KIVI-2 on KL (3 of 7 significant), but top-1 agreement favours H2O on 4--6 of 7
+models: which one wins depends on the metric.
+
+\paragraph{Tails.} Quantization and eviction fail differently. The worst
+quantization tokens (KL 0.1--3.7) are tokens where the uncompressed model was
+already unsure. The worst eviction tokens are confident predictions that
+change, mostly pieces of rare names first mentioned once, 2k--7k tokens
+earlier; H2O keeps names that recur and loses names that do not. The largest
+single KL values in the whole study (25--33 on Qwen3-8B) come from one unstable
+token in a ``* * *'' section break where the bf16 model itself is wrong; even
+5\% Gaussian noise on the keys gives KL 31 there. The maximum KL is therefore a
+poor summary. We report counts of tokens above a KL threshold together with a
+random noise control instead.
+
+\section{Low rank, PyramidKV, merging and decode time eviction}
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    method & memory & Qwen2.5-7B & Qwen3-8B & Mistral-7B \\
+    \midrule
+    KIVI-4 & 0.32 & 0.0015 & 0.0036 & 0.0012 \\
+    KIVI-2 & 0.20 & 0.030 & 0.039 & 0.027 \\
+    low rank 50\%, plain PCA, 4 sinks exact & 0.53 & 0.025 & 0.040 & 0.040 \\
+    low rank 50\%, best recipe & 0.53 & 0.012 & 0.018 & 0.013 \\
+    low rank 50\%, best recipe, 4-bit latents & 0.19 & 0.013 & 0.020 & 0.014 \\
+    H2O 25\% & 0.25 & 0.030 & 0.035 & 0.019 \\
+    H2O 25\% + merging & 0.25 & 0.028 & 0.031 & 0.016 \\
+    SnapKV 25\% & 0.25 & 0.040 & 0.047 & 0.033 \\
+    PyramidKV 25\% & 0.25 & 0.091 & 0.080 & 0.047 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mean KL at 8k context, 64 samples. Best low rank recipe: pre-RoPE
+  centered PCA per group of 4 KV heads, joint key/value rank allocation, the
+  first 4 and the 16 most attended tokens kept exact. Low rank memory includes
+  one fp16 copy of the basis.}
+  \label{tab:methods}
+\end{table}
+
+Table~\ref{tab:methods} adds the remaining families on three models.
+\begin{itemize}
+  \item \textbf{Keys are low rank, values are not}, the opposite of
+        quantization, where keys are the hard part: keys at 50\% rank cost KL
+        0.002--0.009, values at 50\% rank 0.022--0.052. Fitting the key basis
+        before RoPE is 3.6--6$\times$ better at 8k.
+  \item \textbf{Attention sinks decide whether low rank works.} Keeping the first
+        4 tokens exact cuts KL 2--9$\times$. Mistral also has secondary sinks (the
+        first period or comma and the first newline); without keeping them exact,
+        centered PCA fails on 13 of 64 samples.
+  \item \textbf{The constant channel appears again}: on Qwen2.5-7B, 4-bit latents
+        of plain PCA collapse (0.59) until centered or rotated.
+  \item Near 0.2 memory, low rank with 4-bit latents is the best point we
+        measured, about 2$\times$ lower KL than KIVI-2. Above 0.3, 4-bit
+        quantization is clearly better.
+  \item PyramidKV, which gives upper layers smaller budgets, is worse than a
+        uniform budget in every cell on continuation (by 15--130\%). It was
+        designed for prompts that end in a question, which we have not tested.
+  \item Merging near duplicate tokens with a $\log n$ logit bias \citep{wan2024d2o}
+        beats dropping them in all 12 cells (3--16\%), and evicting during
+        decoding beats prefill only eviction only when the generated text is
+        long relative to the budget. Refinements within a family move KL by at
+        most 15\%; the choice of family moves it 2--100$\times$.
+\end{itemize}
+
+\section{Tiered KV caches}
+\label{sec:tiers}
+
+A tiered store cuts the context into 64 token blocks. Each block lives in one
+tier, which has a device (GPU, pinned CPU memory or disk) and a codec (bf16,
+int8, KIVI-4, KIVI-2, or drop). Blocks only move down the chain, so a lossy
+codec fixes the quality at demotion time. A policy decides which blocks go
+where: \emph{recency} (attention sinks and the newest blocks at the top),
+\emph{raw attention} (blocks ranked by accumulated attention), or
+\emph{normalized attention} (accumulated attention divided by the number of
+queries that could have attended to the block).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_tiers.pdf}
+  \caption{Quality against memory for tiered caches at 8k context, 128 samples,
+  with 95\% bootstrap intervals. Each dot is one chain and placement policy
+  (Table~\ref{tab:tiers}). Storing everything as KIVI-4 (star) beats every
+  chain at equal or lower memory by a wide margin; raw accumulated attention
+  is the worst policy for every chain.}
+  \label{fig:tiers}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{llcccc}
+    \toprule
+    chain & policy & memory & Qwen2.5-7B & Qwen3-8B & Mistral-7B \\
+    \midrule
+    all KIVI-4 & -- & 0.30 & \textbf{0.0020} & \textbf{0.0025} & \textbf{0.0016} \\
+    \midrule
+    bf16 10\% $>$ KIVI-4 40\% $>$ KIVI-2 & recency & 0.31 & 0.0136 & 0.0182 & 0.0073 \\
+     & normalized & 0.31 & 0.0123 & 0.0141 & 0.0070 \\
+     & raw & 0.31 & 0.0277 & 0.0365 & 0.0174 \\
+    bf16 25\% $>$ KIVI-2 & recency & 0.38 & 0.0190 & 0.0235 & 0.0103 \\
+     & normalized & 0.38 & 0.0188 & 0.0205 & 0.0102 \\
+     & raw & 0.38 & 0.0316 & 0.0396 & 0.0191 \\
+    bf16 10\% $>$ KIVI-2 & recency & 0.26 & 0.0245 & 0.0287 & 0.0127 \\
+    \midrule
+    bf16 10\% $>$ KIVI-4 40\% $>$ drop & recency & 0.22 & 0.0270 & 0.0362 & 0.0255 \\
+     & normalized & 0.22 & 0.0220 & 0.0280 & 0.0201 \\
+     & raw & 0.22 & 0.234 & 0.279 & 0.201 \\
+    bf16 25\% $>$ drop & recency & 0.25 & 0.0566 & 0.0740 & 0.0516 \\
+     & normalized & 0.25 & 0.0535 & 0.0679 & 0.0488 \\
+     & raw & 0.25 & 0.285 & 0.339 & 0.255 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mean KL of tiered caches, PG-19, 8k context, 128 samples. A chain
+  lists each tier's codec and its share of the blocks; the last tier takes the
+  rest.}
+  \label{tab:tiers}
+\end{table}
+
+\paragraph{Precision chains lose to uniform 4-bit.} At equal memory, storing
+every block as KIVI-4 beats the best precision chain by 4.3--6.2$\times$
+(Figure~\ref{fig:tiers}, Table~\ref{tab:tiers}). Keeping a few blocks in bf16
+does not pay for pushing the rest to 2 bits. Chains only make sense below the
+budget where uniform 4-bit fits, and there quantizing cold blocks is much
+better than dropping them.
+
+\paragraph{Raw attention is a bad placement score.} Old blocks have been
+visible to more queries, so they collect more attention just by being old, and
+recent blocks get pushed down the chain. Raw accumulated attention is
+4.6--8.7$\times$ worse than recency on chains that drop cold blocks and
+1.7--2.4$\times$ worse on chains with a 2-bit cold tier. Normalized by the number
+of queries that could attend to each block, it beats recency in 11 of 12
+(model, chain) cells: by 18--23\% when cold blocks are dropped after a KIVI-4
+tier, 5--8\% for bf16 followed by drop, and 1--13\% when the cold tier keeps
+2-bit blocks. The same old token bias explains H2O's retrieval failures in
+Section~\ref{sec:downstream}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.55\linewidth]{figures/fig_latency.pdf}
+  \caption{Time to first token when a session of the given length resumes,
+  Qwen3-8B on one H100, against recomputing the prefill. Disk reads use
+  O\_DIRECT with 4 threads; the dequantization is compiled.}
+  \label{fig:latency}
+\end{figure}
+
+\paragraph{Restore latency.} On Qwen3-8B (Figure~\ref{fig:latency}),
+recomputing the prefill takes 287\,ms at 8k and 1532\,ms at 32k. Restoring
+KIVI-4 blocks from pinned CPU memory is 39$\times$ faster at 32k, and restores
+from pinned memory beat recomputing from 1k tokens. On disk, compression is what
+makes the tier worth having: a bf16 restore is only 1.7$\times$ faster than
+recomputing at 32k, a KIVI-2 restore 7.7$\times$, and compressed disk restores
+beat recomputing from 2k tokens. On smaller models recomputing is cheaper and
+the break even point moves to 4k (1.5B) and 8k (0.5B). The dequantization has
+to be compiled or fused; the unfused version costs more than the transfer.
+
+\section{Do cheap metrics predict downstream behaviour?}
+\label{sec:downstream}
+
+We apply each method to the prompt cache of the three instruct models and
+decode greedily. Tasks are passkey retrieval \citep{mohtashami2023landmark}
+(4k--32k tokens, 5 depths, $n=120$ per method), three LongBench QA sets
+\citep{bai2024longbench} (HotpotQA, Qasper, NarrativeQA, 100 examples each)
+and 5-shot MMLU \citep{hendrycks2021mmlu} ($n=500$).
+
+\paragraph{The collapse is real, and multiple choice hides it.} Per token int4
+on Qwen2.5-7B-Instruct retrieves 0 of 120 passkeys and loses 26.6 F1
+[22.8, 30.6] on QA; with centering it is at baseline on every task. On MMLU the
+same broken cache loses only 1.6 points (4\% of answers flip), even though its
+KL is 4.3--6.1 at every prompt length we tried. A single letter after a 5-shot
+pattern survives the damage; free generation does not.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_downstream.pdf}
+  \caption{(a) Passkey accuracy by needle depth at a 25\% budget, averaged over
+  three instruct models. SnapKV finds the needle at every depth; H2O and
+  StreamingLLM keep the end of the prompt and lose the rest. (b) Continuation
+  KL on PG-19 against passkey accuracy, one point per model and method: H2O and
+  SnapKV have similar KL but very different retrieval.}
+  \label{fig:downstream}
+\end{figure}
+
+\paragraph{KL ranks eviction methods differently from retrieval.} SnapKV
+retrieves every passkey at 25\% and 12.5\% budgets on all three models; H2O
+finds 28--62\% at 25\% and 0--10\% at 12.5\%, although its continuation KL is
+equal or lower (Figure~\ref{fig:downstream}). SnapKV selects tokens with the
+queries at the end of the prompt, where the question is; H2O keeps the start
+and the recent window and loses the middle. On QA, SnapKV minus H2O over 900
+paired examples is +1.7 F1 [0.6, 2.8] at 25\% and +2.3 [1.0, 3.6] at 12.5\%.
+
+\paragraph{How well does KL predict?} The Spearman correlation between PG-19
+KL and the task drop is 0.81--0.86 for QA, 0.54--0.66 for passkey retrieval
+and 0.53--0.74 for MMLU accuracy. KL on the answer distribution ranks the MMLU
+flip rate at 0.91--0.97, and flips reveal changes that accuracy hides: several
+methods have no accuracy change but 3--5\% flips. Perplexity is weaker still:
+at 128 samples, the confidence interval of the perplexity change includes zero
+for int8 on 6 of 7 models and for KIVI-4 on 5 of 7, while their KL is clearly
+above zero. We suggest reporting continuation KL (mean, interval and counts
+above thresholds), the flip rate, and at least one retrieval task where the
+question comes last.
+
+\section{Related work}
+
+\paragraph{Evaluation.} \citet{dutta2024accuracy} show that compressed models
+can keep accuracy while many answers flip, and argue for KL and flips; we apply
+this view to KV caches. \citet{gao2025rethinking} find that the speedups of
+KV compression shrink against strong serving baselines and that some task
+types fail badly.
+
+\paragraph{Quantization.} KIVI \citep{liu2024kivi} quantizes keys per channel
+and values per token; KVQuant \citep{hooper2024kvquant} quantizes keys per
+channel before RoPE. Both avoid the failure of Section~\ref{sec:mechanism} by
+design, and our results give a reason why per channel keys matter on some
+models. Rotations such as QuaRot \citep{ashkboos2024quarot} and TurboQuant
+\citep{zandieh2025turboquant} spread outliers across channels; we show that
+for a constant channel this makes per token quantization worse, and that
+centering first fixes it.
+
+\paragraph{Eviction and merging.} StreamingLLM \citep{xiao2024streamingllm}
+keeps attention sinks and a recent window, H2O \citep{zhang2023h2o} keeps
+tokens with high accumulated attention, SnapKV \citep{li2024snapkv} selects
+tokens with an observation window at the end of the prompt, PyramidKV
+\citep{cai2024pyramidkv} varies the budget across layers, and D2O
+\citep{wan2024d2o} merges evicted tokens.
+
+\paragraph{Low rank.} Palu \citep{chang2025palu} caches a low rank projection
+of keys and values; TransMLA \citep{meng2025transmla} converts models to latent
+attention.
+
+\paragraph{Tiered caches.} CachedAttention \citep{gao2024cachedattention} and
+Mooncake \citep{qin2025mooncake} move KV caches between GPU, CPU and storage
+to avoid recomputation. These systems treat the stored cache as lossless and
+report latency and throughput; we look at the quality side when tiers store
+blocks at different precision.
+
+\section{Limitations}
+
+\begin{itemize}
+  \item KL is measured on seven 7--8B families and a size ladder of one family
+        (Qwen2.5, 0.5B--72B) plus two larger models, mostly at 2k context.
+        Downstream tasks use three 7--8B instruct models. We did not test Llama
+        models, mixture of experts models or models with latent attention.
+  \item KL is measured on teacher forced continuation of books, Wikipedia and
+        code. Methods compress the prefill once; continuation tokens stay in
+        bf16, except in the decode time eviction runs.
+  \item KL numbers use simulated quantization (quantize, then dequantize). The
+        tiered store and the latency measurements use real packed bytes, but we
+        do not time attention over quantized keys.
+  \item Latency comes from one shared cloud machine whose disk is a virtual
+        device.
+  \item Downstream tasks use one prompt format each and 100--500 examples, and the
+        passkey task is the easy variant (one needle, baselines at 100\%).
+  \item The automatic centering threshold was chosen on the same models it was
+        tested on.
+\end{itemize}
+
+\section{Conclusion}
+
+Measuring KV cache compression with per token KL on one harness turned up
+problems that perplexity and accuracy hide. Per token 4-bit keys can collapse
+completely on some models, and the cause is a near constant key channel that
+the quantizer wastes its range on. That channel predicts the failure across
+model families and sizes, explains why rotation alone makes it worse, and
+points to a free fix: center the keys where the channel is detected. The same
+lens shows that the best eviction method by KL is not the best for retrieval,
+and that in tiered caches the placement policy and a uniform 4-bit format
+matter more for quality than a precision hierarchy. Code and all results are at
+\url{https://github.com/vimalyad/kv-cache}.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+\section{Full 2k results}
+
+\begin{table}[h]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lcccccccc}
+    \toprule
+    method & mem & Falcon3 & Mistral & OLMo-2 & Granite & Qwen3 & Qwen2 & Qwen2.5 \\
+    \midrule
+    int8 & 0.52 & 0.00019 & 0.00031 & 0.00017 & 0.00073 & 0.00097 & 0.00064 & 0.00089 \\
+    int4 & 0.31 & 0.0015 & 0.0021 & 0.0013 & 0.0071 & 0.011 & 3.93 & 4.89 \\
+    int4, centered K+V & 0.31 & 0.0014 & 0.0060 & 0.0016 & 0.012 & 0.013 & 0.0029 & 0.0032 \\
+    int4, centered K & 0.31 & 0.0012 & 0.0047 & 0.0014 & 0.010 & 0.011 & 0.0023 & 0.0026 \\
+    int4, auto & 0.31 & 0.0015 & 0.0021 & 0.0013 & 0.0071 & 0.011 & 0.0031 & 0.0030 \\
+    Hadamard int4 & 0.31 & 0.00086 & 0.0014 & 0.0014 & 0.0041 & 0.0058 & 5.47 & 5.42 \\
+    Hadamard int4, centered K+V & 0.31 & 0.00083 & 0.0026 & 0.0013 & 0.0064 & 0.0054 & 0.0019 & 0.0021 \\
+    Hadamard int4, auto & 0.31 & 0.00086 & 0.0014 & 0.0014 & 0.0041 & 0.0058 & 0.0017 & 0.0020 \\
+    KIVI-4 & 0.36 & 0.00062 & 0.0010 & 0.00069 & 0.0017 & 0.0019 & 0.0012 & 0.0014 \\
+    KIVI-2 & 0.24 & 0.015 & 0.023 & 0.034 & 0.030 & 0.038 & 0.023 & 0.024 \\
+    Hadamard int2, auto & 0.19 & 0.023 & 0.036 & 0.031 & 0.145 & 1.40 & 0.095 & 0.093 \\
+    \midrule
+    StreamingLLM 25\% & 0.25 & 0.087 & 0.119 & 0.098 & 0.058 & 0.107 & 0.080 & 0.080 \\
+    SnapKV 25\% & 0.25 & 0.042 & 0.036 & 0.041 & 0.031 & 0.062 & 0.046 & 0.045 \\
+    H2O 25\% & 0.25 & 0.029 & 0.025 & 0.033 & 0.033 & 0.041 & 0.032 & 0.032 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mean KL to the bf16 model, PG-19, 2k context, 128 samples spread over
+  20 books. 95\% intervals for the collapsed cells: int4 Qwen2 [3.83, 4.02],
+  Qwen2.5 [4.77, 5.00]; Hadamard int4 Qwen2 [5.39, 5.55], Qwen2.5 [5.35, 5.49].}
+  \label{tab:quant}
+\end{table}
+
+\end{document}

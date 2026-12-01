@@ -1,9 +1,11 @@
 # Where KV cache compression breaks: a divergence based look at quantization, eviction, low rank and tiered caches
 
-*Draft, 2026-11-26. Numbers come from `results/` through `scripts/tables.py`,
-`scripts/tables_methods.py`, `scripts/downstream_tables.py` and
-`scripts/latency_tables.py`. Brackets are 95% bootstrap CIs over samples
-(resampled by book where noted). Sections marked TODO are waiting on runs.*
+*Working notes behind the paper. The LaTeX version, with figures, is
+docs/paper/main.tex (built PDF: docs/paper/main.pdf). Numbers come from
+`results/` through `scripts/tables.py`, `scripts/tables_methods.py`,
+`scripts/downstream_tables.py`, `scripts/latency_tables.py` and
+`scripts/figures.py`. Brackets are 95% bootstrap CIs over samples
+(resampled by book where noted).*
 
 ## Abstract
 
